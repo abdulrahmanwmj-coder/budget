@@ -18,7 +18,7 @@ const SETTINGS = 'App Settings';
 const HISTORY = 'App History';
 const ACCOUNTS = 'App Accounts';   // Name | Balance | Kind (spend/save) | Deduct (1 = ticked items come out of this one) | Order | Color
 const FIXED = ['Monthly', 'Quarterly', 'Annually', 'Annually (Hijri)', 'One Time'];
-const DEFAULT_PAID = ['Monthly'];           // assumed paid at the start of the cycle unless switched off
+const DEFAULT_PAID = [];                    // nothing is assumed paid any more — only items marked auto-deducted (setting autopaid:<item>) start the cycle as paid
 const BIG = ['Quarterly', 'Annually', 'Annually (Hijri)', 'One Time'];
 // Total Plan layout: M cycle (1st of salary month) | N Opening | O Expenses | P Big items | Q Savings | R Cumulative savings | S spacer | T:U dashboard
 const DASH = { labels: 'T2:T16', values: 'U2:U16' };
@@ -87,7 +87,7 @@ function cycleLabelOf(c) { return fmt(c.cs, 'd MMM') + ' – ' + fmt(c.ce, 'd MM
 function paidMap(mk) {
   const rows = sh(PAID).getDataRange().getValues().slice(1);
   const o = {};
-  rows.forEach(r => { if (String(r[0]) === mk) o[String(r[1])] = { state: String(r[2]), when: isDate(r[3]) ? r[3] : null, deducted: num(r[4]) }; });
+  rows.forEach(r => { if (String(r[0]) === mk) o[String(r[1])] = { state: String(r[2]), when: isDate(r[3]) ? r[3] : null, deducted: num(r[4]), amount: num(r[5]) }; });
   return o;
 }
 // Payment history: every item marked paid, newest first (App Paid sheet). Amount = what the tick deducted, else what was due that cycle.
@@ -233,17 +233,22 @@ function deleteAccount(row) {
 function getSettings() {
   ensureAppSheets();
   const rows = sh(SETTINGS).getDataRange().getValues().slice(1);
-  const o = { salaryDay: 27, spread: {}, perWeek: {} };
+  const o = { salaryDay: 27, spread: {}, perWeek: {}, autopaid: {} };
   const truthy = v => v === true || v === 1 || String(v).toLowerCase() === 'true';
-  rows.forEach(r => { const k = String(r[0] || ''); if (!k) return; if (k.indexOf('spread:') === 0) { if (truthy(r[1])) o.spread[k.slice(7)] = true; } else if (k.indexOf('perWeek:') === 0) { if (truthy(r[1])) o.perWeek[k.slice(8)] = true; } else o[k] = r[1]; });
+  rows.forEach(r => { const k = String(r[0] || ''); if (!k) return; if (k.indexOf('spread:') === 0) { if (truthy(r[1])) o.spread[k.slice(7)] = true; } else if (k.indexOf('perWeek:') === 0) { if (truthy(r[1])) o.perWeek[k.slice(8)] = true; } else if (k.indexOf('autopaid:') === 0) { if (truthy(r[1])) o.autopaid[k.slice(9)] = true; } else o[k] = r[1]; });
   o.salaryDay = num(o.salaryDay) || 27;
   return o;
 }
 function writeSetting(key, value) {
   const t = sh(SETTINGS);
   const rows = t.getDataRange().getValues();
-  for (let i = 1; i < rows.length; i++) if (String(rows[i][0]) === key) { t.getRange(i + 1, 2).setValue(value); return; }
-  t.appendRow([key, value]);
+  const blank = value === '' || value === null || value === undefined;
+  for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === key) {
+    if (blank) t.deleteRow(i + 1);              // a blank row would make the sheet's VLOOKUPs return 0 — remove it instead
+    else t.getRange(i + 1, 2).setValue(value);
+    return;
+  }
+  if (!blank) t.appendRow([key, value]);
 }
 function setSpread(item, on) {
   ensureAppSheets();
@@ -380,18 +385,20 @@ function getData() {
   let planned = 0, remaining = 0, spentPlan = 0, remainingVar = 0;
   const thisMonth = [];
   items.forEach(it => {
-    const due = dueInWindow(it, cs, ce);
+    const ovr = over[it.item];
+    let due = dueInWindow(it, cs, ce);
     if (due <= 0) return;
+    if (ovr && ovr.amount > 0) due = ovr.amount;          // amount actually paid this cycle (set when ticking)
     const spread = it.freq === 'Monthly' && !!settings.spread[it.item];
     const isFixed = FIXED.indexOf(it.freq) >= 0 && !spread;
     const o = over[it.item];
-    const defPaid = DEFAULT_PAID.indexOf(it.freq) >= 0;
+    const defPaid = !!settings.autopaid[it.item];   // auto-deducted by the bank: starts the cycle as paid, never moves a balance
     const paid = isFixed && (o ? o.state === 'paid' : defPaid);
     let rem, done;
     if (isFixed) { rem = paid ? 0 : due; done = paid ? due : 0; }
     else { rem = due * left / nd; done = due - rem; }
     planned += due; remaining += rem; spentPlan += done; if (!isFixed) remainingVar += rem;
-    thisMonth.push({ row: it.row, item: it.item, freq: it.freq, due: due, remaining: rem, done: done, paid: paid, paidAt: (o && o.when) ? o.when.toISOString() : null, fixed: isFixed, spread: spread, big: BIG.indexOf(it.freq) >= 0, defPaid: defPaid, perDay: isFixed ? 0 : due / nd, perWeek: !isFixed && !!settings.perWeek[it.item] });
+    thisMonth.push({ row: it.row, item: it.item, freq: it.freq, due: due, remaining: rem, done: done, paid: paid, paidAt: (o && o.when) ? o.when.toISOString() : null, amountSet: !!(ovr && ovr.amount > 0), fixed: isFixed, spread: spread, big: BIG.indexOf(it.freq) >= 0, defPaid: defPaid, perDay: isFixed ? 0 : due / nd, perWeek: !isFixed && !!settings.perWeek[it.item] });
   });
   thisMonth.sort((a, b) => (a.fixed === b.fixed) ? b.due - a.due : (a.fixed ? -1 : 1)); // switches first, then bars; largest first
 
@@ -413,12 +420,12 @@ function getData() {
     if (!isDate(r[0])) { rowsOut.push(['', '']); return; }
     const wc = cycleByMonth(r[0], settings);
     let tot = 0; const lines = [];
-    items.forEach(it => { const d = dueInWindow(it, wc.cs, wc.ce); if (d > 0) { tot += d; lines.push([it.item, Math.round(d * 100) / 100, BIG.indexOf(it.freq) >= 0 ? 1 : 0]); } });
+    items.forEach(it => { let d = dueInWindow(it, wc.cs, wc.ce); if (d > 0 && wc.key === mk && over[it.item] && over[it.item].amount > 0) d = over[it.item].amount; if (d > 0) { tot += d; lines.push([it.item, Math.round(d * 100) / 100, BIG.indexOf(it.freq) >= 0 ? 1 : 0]); } });
     lines.sort((a, b) => b[1] - a[1]);
     cycles.push({ key: wc.key, label: fmt(wc.month, 'MMM yyyy'), window: cycleLabelOf(wc), total: tot, lines: lines });
     rowsOut.push([tot, bigItemsText(items, wc.cs, wc.ce)]);
   });
-  const sig = JSON.stringify([settings.salaryDay, items.map(it => [it.item, it.amount, it.freq, String(it.addRaw), String(it.stopRaw)]), Object.keys(settings).filter(k => k.indexOf('cycleStart:') === 0).map(k => k + '=' + settings[k])]);
+  const sig = JSON.stringify([settings.salaryDay, items.map(it => [it.item, it.amount, it.freq, String(it.addRaw), String(it.stopRaw)]), Object.keys(settings).filter(k => k.indexOf('cycleStart:') === 0).map(k => k + '=' + settings[k]), Object.keys(over).filter(k => over[k].amount > 0).map(k => k + '=' + over[k].amount)]);
   const cache = CacheService.getScriptCache();
   const sigHash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, sig));
   const planChanged = cache.get('planSig') !== sigHash;
@@ -469,7 +476,7 @@ function getData() {
     savingsPlan: savingsPlan, cumTarget: cumTarget, moved: moved, savingsDelta: savingsDelta,
     expectedSpendable: expectedSpendable, spendDelta: spendDelta, closing: closing,
     thisMonth: thisMonth, future: future, forecast: forecast, log: log,
-    items: items.map(it => ({ row: it.row, item: it.item, amount: it.amount, freq: it.freq, monthly: it.monthly, annually: it.annually, add: it.add, stop: it.stop, spread: it.freq === 'Monthly' && !!settings.spread[it.item], perWeek: !!settings.perWeek[it.item] })),
+    items: items.map(it => ({ row: it.row, item: it.item, amount: it.amount, freq: it.freq, monthly: it.monthly, annually: it.annually, add: it.add, stop: it.stop, spread: it.freq === 'Monthly' && !!settings.spread[it.item], perWeek: !!settings.perWeek[it.item], autopaid: !!settings.autopaid[it.item] })),
     loan: loan, loanSeries: loanSeries,
     payments: paymentHistory(items, settings, 60)
   };
@@ -487,27 +494,32 @@ function updateBalances(current, savings, card, cash) {
 
 // Marking an item paid takes its amount off the deduct account (the spending account marked ● in the app) (you can always correct the balance by hand);
 // un-marking it puts back whatever that tick had taken off. Bills that are assumed paid by default never move the balance.
-function setPaid(item, paid) {
+function setPaid(item, paid, amount) {
   ensureAppSheets();
   const t = sh(PAID);
   const mk = cycleFor(dateOnly(new Date()), getSettings()).key;
   if (t.getRange('E1').getValue() === '') t.getRange('E1').setValue('Deducted');
+  if (t.getRange('F1').getValue() === '') t.getRange('F1').setValue('Amount');
+  amount = num(amount);                       // optional: what was actually paid this cycle (e.g. giving Nour more this month)
   // (cycle + item resolved below without a full getData)
   const rows = t.getDataRange().getValues();
-  let prevState = null, prevDeducted = 0;
-  for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === mk && String(rows[i][1]) === item) { if (prevState === null) { prevState = String(rows[i][2]); prevDeducted = num(rows[i][4]); } t.deleteRow(i + 1); }
+  let prevState = null, prevDeducted = 0, prevAmount = 0;
+  for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === mk && String(rows[i][1]) === item) { if (prevState === null) { prevState = String(rows[i][2]); prevDeducted = num(rows[i][4]); prevAmount = num(rows[i][5]); } t.deleteRow(i + 1); }
   const settings = getSettings();
   const cyc = cycleFor(dateOnly(new Date()), settings);
   const itm = readItems().find(x => x.item === item);
-  const due = itm ? dueInWindow(itm, cyc.cs, cyc.ce) : 0;
-  const defPaid = itm && DEFAULT_PAID.indexOf(itm.freq) >= 0 && !settings.spread[item];
+  const planDue = itm ? dueInWindow(itm, cyc.cs, cyc.ce) : 0;
+  const due = amount > 0 ? amount : (prevAmount > 0 ? prevAmount : planDue);
+  const defPaid = itm && !!settings.autopaid[item] && !settings.spread[item];
   const wasPaid = prevState === null ? !!defPaid : prevState === 'paid';
   let deducted = 0;
   const accs = readAccounts(); const da = deductAccount(accs); const at = sh(ACCOUNTS);
   if (paid && !wasPaid && due > 0 && da) { at.getRange(da.row, 2).setValue(r2(da.balance - due)); deducted = r2(due); }
+  else if (paid && wasPaid && prevDeducted > 0 && da && amount > 0 && r2(amount) !== r2(prevDeducted)) { at.getRange(da.row, 2).setValue(r2(da.balance + prevDeducted - amount)); deducted = r2(amount); }   // amount corrected after ticking
   else if (!paid && prevDeducted > 0 && da) { at.getRange(da.row, 2).setValue(r2(da.balance + prevDeducted)); deducted = 0; }
   else if (paid) deducted = prevDeducted;
-  t.appendRow([mk, item, paid ? 'paid' : 'unpaid', new Date(), deducted]);
+  const keepAmount = paid ? (amount > 0 ? r2(amount) : (prevAmount > 0 ? prevAmount : '')) : '';   // un-ticking goes back to the planned amount
+  t.appendRow([mk, item, paid ? 'paid' : 'unpaid', new Date(), deducted, keepAmount]);
   t.getRange('A:A').setNumberFormat('@');
   SpreadsheetApp.flush();
   return getData();
@@ -572,6 +584,8 @@ function salaryLanded(on) {
   const has = settings['opening:' + cyc.key] !== undefined && settings['opening:' + cyc.key] !== '';
   if (on && !has) { writeSetting('salaryReceived:' + cyc.key, 'true'); return getData(); }
   if (on && has) {
+    // already started a cycle today (double tap)? then there is nothing more to do
+    if (settings['cycleStart:' + cyc.key] && ymd(parseYmd(settings['cycleStart:' + cyc.key])) === ymd(today)) return getData();
     const nk = keyOf(cyc.month.getFullYear(), cyc.month.getMonth() + 1);
     writeSetting('cycleStart:' + nk, ymd(today));
     writeSetting('salaryReceived:' + nk, 'true');

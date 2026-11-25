@@ -239,7 +239,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '40';
+const APP_VERSION = '41';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -311,7 +311,7 @@ function render(){
     const sub = x.fixed ? (x.paid?'paid':'not paid yet') : (x.perWeek ? SAR(x.perDay*7)+' / week' : SAR(x.perDay)+' / day')+' · '+SAR(x.remaining)+' left';
     const ctl = x.fixed ? '<div class="sw '+(x.paid?'on':'')+'" onclick="togglePaid(\''+esc(x.item)+'\','+(!x.paid)+')"></div>' : '<div class="v">'+SAR(x.due)+'</div>';
     const bar = x.fixed ? '' : '<div class="bar"><i style="width:'+pct+'%"></i></div>';
-    im += '<div class="row"><div class="l"><div class="t">'+x.item+(x.fixed?' <span class="v mini">'+SAR(x.due)+'</span>':'')+'</div><div class="d">'+sub+'</div>'+bar+'</div>'+ctl+'</div>';
+    im += '<div class="row"><div class="l"><div class="t">'+x.item+(x.fixed?' <span class="v mini" style="color:var(--blue)" onclick="editPaidAmount(\''+esc(x.item)+'\')">'+SAR(x.due)+(x.amountSet?' ✎':'')+'</span>':'')+'</div><div class="d">'+sub+(x.fixed?' · tap the amount to change it':'')+'</div>'+bar+'</div>'+ctl+'</div>';
   });
   $('itemsMonth').innerHTML = im || rowHtml('Nothing due this cycle','','');
   let ia='';
@@ -514,6 +514,14 @@ function togglePaid(item,paid){
   if(!paid && was && !it.defPaidUntouched){ D.current+=due; D.spendable+=due; D.expectedSpendable+=due; if(da) da.balance+=due; }
   render(); syncing(true); const my=++reqSeq;
   call('setPaid',item,paid).then(d=>settle(my,d)).catch(e=>{ syncing(false); toast('Not saved: '+e.message); load(); });
+}
+// Change what a bill actually costs this cycle (e.g. giving Nour more this month). Ticks it with that amount; the plan for this cycle uses it too.
+function editPaidAmount(item){
+  const it=D.thisMonth.find(x=>x.item===item); if(!it) return;
+  const v=prompt('Amount paid for '+item+' this cycle (SAR)', String(Math.round(it.due*100)/100)); if(v===null) return;
+  const amt=num(v); if(!(amt>0)) return toast('Enter an amount above zero');
+  syncing(true); toast('Saving…'); const my=++reqSeq;
+  call('setPaid',item,true,amt).then(d=>{settle(my,d); toast(item+' set to '+SAR(amt)+' and ticked');}).catch(e=>{ syncing(false); toast('Not saved: '+e.message); load(); });
 }
 function openEdit(row){ editRow=row; const it = row? D.items.find(x=>x.row===row):null; $('editTitle').textContent = it?'Edit item':'Add item'; $('eDelete').style.display = it?'block':'none';
   $('eName').value=it?it.item:''; $('eAmount').value=it?it.amount:''; $('eFreq').value=it?it.freq:'Monthly';

@@ -100,6 +100,9 @@
   <div class="sec" style="display:flex;justify-content:space-between;align-items:center"><span>This cycle at a glance</span><span><button class="link" id="cycModeBtn" onclick="toggleCycleMode()" style="font-size:13px;margin-right:14px">Full picture</button><button class="link" id="cycBtn" onclick="toggleCycleChart()" style="font-size:13px">Hide</button></span></div>
   <div class="card" id="cycCard"><div class="chart"><canvas id="cCycle"></canvas></div><div class="d" id="cycSub" style="font-size:13px;color:var(--sub);padding:0 16px 12px"></div></div>
 
+  <div class="sec">Daily spending vs plan</div>
+  <div class="card"><div class="chart"><canvas id="cDaily"></canvas></div><div id="dailySub" style="font-size:13px;color:var(--sub);padding:0 16px 12px"></div></div>
+
   <div class="sec">Plan check</div>
   <div class="card">
     <div class="row"><div class="l"><div class="t">Spending</div><div class="d" id="pcSpendSub"></div></div><div class="v" id="pcSpend"></div></div>
@@ -118,9 +121,6 @@
     <div class="row"><div class="l"><div class="t">Per day for the rest of the cycle</div><div class="d" id="tmDailySub">bar items only (groceries, fuel…) — the part you control</div></div><div class="v" id="tmDaily"></div></div>
     <div class="row"><div class="l"><div class="t">Closing balance</div><div class="d">what will be left on the last day — move it to savings then</div></div><div class="v" id="tmClose"></div></div>
   </div>
-
-  <div class="sec">Daily spending vs plan</div>
-  <div class="card"><div class="chart"><canvas id="cDaily"></canvas></div><div id="dailySub" style="font-size:13px;color:var(--sub);padding:0 16px 12px"></div></div>
 
   <div class="sec">Payments history</div>
   <div class="card" id="payHist"></div>
@@ -241,7 +241,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;

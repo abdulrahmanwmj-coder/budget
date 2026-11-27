@@ -60,6 +60,9 @@
   .zoomov{position:fixed;inset:0;background:var(--bg);z-index:60;display:none;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   .zoomov.on{display:flex}.zoomov .zh{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;font-size:15px;color:var(--sub)}.zoomov .zc{flex:1;padding:0 8px 12px;min-height:0;touch-action:none}
   .chart canvas{cursor:zoom-in}
+  .kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--sub);margin-top:3px}.kv .n{color:var(--text)}.kv.h{color:var(--text);margin-top:8px}
+  .note{padding:4px 16px 12px}.note .kv{padding:5px 0;border-bottom:1px solid var(--line)}.note .kv:last-child{border-bottom:0}.note .kv .n{text-align:right;white-space:nowrap}
+  .leg{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--sub);margin-top:3px}.leg i{display:inline-block;width:18px;height:0;border-top:2px solid;flex:none}
   .link{color:var(--blue);background:none;border:0;font:inherit;font-size:15px;padding:0}
   .refresh{position:fixed;top:calc(14px + env(safe-area-inset-top));right:16px;width:36px;height:36px;border-radius:18px;border:0;background:var(--card);color:var(--blue);font-size:20px;line-height:36px;text-align:center;padding:0;z-index:5;box-shadow:0 1px 3px rgba(0,0,0,.15)}
   .refresh.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -179,9 +182,8 @@
   <div class="sub">Salary cycle by salary cycle, from the Total Plan sheet.</div>
   <div class="sec">Cumulative savings if the plan holds</div>
   <div class="card"><div class="chart"><canvas id="cBalance"></canvas></div></div>
-  <div class="sec">Expenses per cycle</div>
-  <div class="card"><div class="chart"><canvas id="cExpenses"></canvas></div></div>
-  <div class="sec" id="fcTitle">Every cycle — opening · expenses · savings → cumulative</div>
+  <div class="sec" id="fcTitle">Upcoming expenses, cycle by cycle</div>
+  <div class="sub" style="margin:-6px 0 8px">Big items are listed under each cycle · tap a cycle to see every item.</div>
   <div class="card" id="futureList"></div>
 </div>
 
@@ -239,7 +241,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '41';
+const APP_VERSION = '42';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -323,10 +325,18 @@ function render(){
   rows.forEach(fc=>{
     const sv = fc.savings; const big = fc.big;
     const yearBreak = /Jan \d\d$/.test(fc.label) ? ' style="border-top:2px solid var(--sub)"' : '';
-    fl += '<details><summary class="row"'+yearBreak+'><div class="l"><div class="t">'+fc.label+' <span class="mini">'+fc.window+'</span></div><div class="d">opening '+SAR(fc.opening+(fc.cumulative-fc.savings))+' <span class="mini">(salary '+SAR(fc.opening)+' + saved '+SAR(fc.cumulative-fc.savings)+')</span> − expenses '+SAR(fc.expenses)+' = <span class="'+(sv<0?'neg':'pos')+'">'+(sv>=0?'+':'')+SAR(sv)+'</span> saved this cycle'+(big?' · '+big:'')+'</div></div><div class="v"><div class="blue">'+SAR(fc.cumulative)+'</div><div class="mini" style="text-align:right">cumulative</div></div></summary>' + (fc.lines||[]).map(l=>'<div class="row" style="padding-left:32px"><div class="l"><div class="t mini">'+l[0]+(l[2]?' <span class="pill">big</span>':'')+'</div></div><div class="v mini">'+SAR(l[1])+'</div></div>').join('') + '</details>';
+    const prev = fc.cumulative - fc.savings; const bigs = (fc.lines||[]).filter(l=>l[2]);
+    fl += '<details><summary class="row"'+yearBreak+' style="align-items:flex-start"><div class="l"><div class="t">'+fc.label+' <span class="mini">'+fc.window+'</span></div>'
+      + '<div class="kv"><span>Opening</span><span class="n">'+SAR(fc.opening+prev)+' <span class="mini">salary '+SAR(fc.opening)+' + saved '+SAR(prev)+'</span></span></div>'
+      + '<div class="kv"><span>Expenses</span><span class="n">'+SAR(fc.expenses)+'</span></div>'
+      + '<div class="kv"><span>Saved this cycle</span><span class="n '+(sv<0?'neg':'pos')+'">'+(sv>=0?'+':'')+SAR(sv)+'</span></div>'
+      + (bigs.length ? '<div class="kv h"><span>Big items</span><span></span></div>' + bigs.map(l=>'<div class="kv"><span>'+escH(l[0])+'</span><span class="n">'+SAR(l[1])+'</span></div>').join('') : '')
+      + '</div><div class="v"><div class="blue">'+SAR(fc.cumulative)+'</div><div class="mini" style="text-align:right">cumulative</div></div></summary>'
+      + '<div class="kv h" style="padding:6px 16px 0"><span>All items this cycle</span><span></span></div>'
+      + (fc.lines||[]).map(l=>'<div class="row" style="padding:8px 16px 8px 32px;min-height:0"><div class="l"><div class="d" style="color:var(--text)">'+escH(l[0])+(l[2]?' <span class="pill">big</span>':'')+'</div></div><div class="v mini">'+SAR(l[1])+'</div></div>').join('') + '</details>';
   });
   $('futureList').innerHTML = fl;
-  const last = rows[rows.length-1]; $('fcTitle').textContent = 'Every cycle to '+(last?last.label:'')+' — opening (salary + saved) · expenses · saved this cycle → cumulative';
+  const last = rows[rows.length-1]; $('fcTitle').textContent = 'Upcoming expenses, cycle by cycle · to '+(last?last.label:'');
   // savings
   $('svPlan').textContent=SAR(d.savingsPlan); $('svPlanSub').textContent='opening '+SAR(d.opening)+' − expenses '+SAR(d.planned);
   $('svTarget').textContent=SAR(d.cumTarget); $('svNow').textContent=SAR(d.savings);
@@ -376,7 +386,7 @@ function drawForecast(){ const f=D.forecast; const ci=f.findIndex(x=>x.key===D.c
     {label:'Plan (end of each cycle)',data:f.map(x=>x.cumulative),borderColor:'#007AFF',borderWidth:2,pointRadius:0,tension:.25,fill:{target:'origin',above:'rgba(0,122,255,.08)'},order:2},
     {label:'Savings now',data:nowPt,borderColor:'#34C759',backgroundColor:'#34C759',pointRadius:6,pointHoverRadius:8,showLine:false,order:1},
     {label:'Now',data:f.map((x,i)=>i===ci?yMax:null),type:'bar',backgroundColor:'rgba(142,142,147,.18)',barPercentage:1,categoryPercentage:1,order:3}
-  ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11},filter:i=>i.text!=='Now'}},tooltip:{filter:i=>i.dataset.label!=='Now'}}}}); mk('cExpenses',{type:'bar',data:{labels:f.slice(0,24).map(x=>x.label),datasets:[{data:f.slice(0,24).map(x=>x.expenses),backgroundColor:f.slice(0,24).map(x=>x.big?'#FF9500':'#007AFF'),borderRadius:3}]}}); }
+  ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11},filter:i=>i.text!=='Now'}},tooltip:{filter:i=>i.dataset.label!=='Now'}}}}); }
 function drawSavings(){ const f=D.forecast.slice(0,24); mk('cSave',{type:'bar',data:{labels:f.map(x=>x.label),datasets:[{label:'Savings each cycle',data:f.map(x=>x.savings),backgroundColor:f.map(x=>x.savings<0?'#FF3B30':'#8e8e93'),borderRadius:3,order:2},{label:'Cumulative',type:'line',data:f.map(x=>x.cumulative),borderColor:'#007AFF',borderWidth:2,pointRadius:0,tension:.25,order:1}]}}); const l=D.log; if(!l.length){ if(charts.cLog){charts.cLog.destroy();delete charts.cLog;} const c=$('cLog').getContext('2d'); c.clearRect(0,0,$('cLog').width,$('cLog').height); $('cLog').parentElement.setAttribute('data-empty','1'); } else { $('cLog').parentElement.removeAttribute('data-empty'); mk('cLog',{type:'line',data:{labels:l.map(x=>new Date(x.t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})),datasets:[{label:'Spending accounts',data:l.map(x=>x.current+(x.card||0)+(x.cash||0)),borderColor:'#007AFF',borderWidth:2,pointRadius:2,tension:.2},{label:'Plan',data:l.map(x=>x.expected),borderColor:'#8e8e93',borderWidth:2,borderDash:[4,4],pointRadius:0,tension:.2}]}}); } }
 function drawLoan(){ const s=D.loanSeries; mk('cLoan',{type:'line',data:{labels:s.map(x=>x.label),datasets:[{label:'Keep renting',data:s.map(x=>x.rent),borderColor:'#8e8e93',borderWidth:2,pointRadius:0,tension:.2},{label:'Buy (cash + home − loan)',data:s.map(x=>x.wealth),borderColor:'#007AFF',borderWidth:2,pointRadius:0,tension:.2}]}}); }
 
@@ -400,7 +410,10 @@ function drawCycle(){
   const reserve = isFinite(minCum) ? Math.max(0, cumCur - minCum) : 0;
   const redTot = labels.map((_,k)=> reserve + varDue*(nd-k-1)/nd);     // total you must keep today: reserve + what this cycle still needs
   const redSp  = redTot.map(v => v - d.savings);                        // the part of it your spending accounts must hold, given what savings already holds
-  const redNote = isFinite(minCum) ? ' Red = keep at least this so no upcoming cycle hits zero — the tightest is '+minLab+' ('+SAR(minCum)+' cumulative), which needs '+SAR(reserve)+' carried past '+fmtAdd(d.cycle.end).replace(/ \d{4}$/,'')+'.' : '';
+  const endTxt = fmtAdd(d.cycle.end).replace(/ \d{4}$/,'');
+  const kv = (k,v,cls)=>'<div class="kv"><span>'+k+'</span><span class="n '+(cls||'')+'">'+v+'</span></div>';
+  const leg = (col,dash,txt)=>'<div class="leg"><i style="border-color:'+col+';border-top-style:'+(dash||'solid')+'"></i>'+txt+'</div>';
+  const redRows = isFinite(minCum) ? kv('Tightest cycle ahead', minLab+' · '+SAR(minCum)+' cumulative') + kv('Must carry past '+endTxt, SAR(reserve)) : '';
   // "after bills" = spending money minus the bills still to pay (gap to the plan line = the Spending check); past points from the log
   const actual = labels.map(()=>null), sav = labels.map(()=>null);
   (d.log||[]).forEach(l=>{ if(l.delta===null||l.delta===undefined) return; const t=new Date(l.t); const k=Math.round((new Date(t.getFullYear(),t.getMonth(),t.getDate())-s0)/86400000); if(k>=0&&k<nd){ actual[k]=plan[k]+l.delta; sav[k]=l.savings; } });
@@ -421,7 +434,9 @@ function drawCycle(){
       {label:'Red line',data:redTot,borderColor:'#FF3B30',borderWidth:2,borderDash:[3,4],pointRadius:0,tension:0,order:2},
       {label:'Today',data:labels.map((_,k)=>k===el-1?Math.max(...planTot, ...totalA.filter(v=>v!==null)):null),type:'bar',backgroundColor:'rgba(142,142,147,.18)',barPercentage:1,categoryPercentage:1,order:3}
     ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11},filter:i=>i.text!=='Today'}},tooltip:{filter:i=>i.dataset.label!=='Today'}},scales:{x:xs,y:Object.assign({beginAtZero:true},ys)}}});
-    $('cycSub').textContent = 'Blue = everything you have after the bills still to pay (green part = savings) · dashed = the plan. Money only leaves through spending, so the gap is your Spending check: '+sg(d.spendDelta)+'. The plan ends 26 Nov with '+SAR(endPlan)+' — all of it in savings (the cumulative target); at your current pace you would end with about '+SAR(endYou)+'.'+redNote+(el-1>=0&&totalA[el-1]!==null?' You are '+SAR(Math.abs(totalA[el-1]-redTot[el-1]))+(totalA[el-1]>=redTot[el-1]?' above':' below')+' it.':'');
+    const gapR = (el-1>=0&&totalA[el-1]!==null) ? totalA[el-1]-redTot[el-1] : null;
+    $('cycSub').innerHTML = leg('#007AFF','solid','Blue — everything you have after the bills still to pay') + leg('#34C759','solid','Green — the part of it that is in savings') + leg('#8e8e93','dashed','Grey — the plan') + leg('#FF3B30','dotted','Red — the least to keep so no coming cycle hits zero')
+      + '<div class="note" style="padding:8px 0 0">' + kv('Today vs plan', sg(d.spendDelta), d.spendDelta>=0?'pos':'neg') + kv('Plan ends '+endTxt+' with', SAR(endPlan)+' <span class="mini">all in savings</span>') + kv('At your pace you end with', SAR(endYou)) + redRows + (gapR===null?'':kv(gapR>=0?'Above the red line by':'Below the red line by', SAR(Math.abs(gapR)), gapR>=0?'pos':'neg')) + '</div>';
   } else {
     const planEnd = plan[nd-1]; const yTop = Math.max(plan[0], ...actual.filter(v=>v!==null));
     mk('cCycle',{type:'line',data:{labels:labels,datasets:[
@@ -430,7 +445,8 @@ function drawCycle(){
       {label:'Red line',data:redSp,borderColor:'#FF3B30',borderWidth:2,borderDash:[3,4],pointRadius:0,tension:0,order:2},
       {label:'Today',data:labels.map((_,k)=>k===el-1?yTop:null),type:'bar',backgroundColor:'rgba(142,142,147,.18)',barPercentage:1,categoryPercentage:1,order:3}
     ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11},filter:i=>i.text!=='Today'}},tooltip:{filter:i=>i.dataset.label!=='Today'}},scales:{x:xs,y:ys}}});
-    $('cycSub').textContent = 'Blue = spending money minus bills still to pay · dashed = the plan (bars burn down day by day). Today: '+sg(d.spendDelta)+' vs plan.'+redNote+' Here it is drawn net of what savings already holds'+(redSp[nd-1]<0?' (below zero = savings alone already cover it)':'')+'.' + (planEnd<0 ? ' The plan line ends at '+SAR(planEnd)+' only because '+SAR(-planEnd)+' more than planned is sitting in savings — see Full picture.' : ' The plan ends the cycle with '+SAR(planEnd)+' to move to savings.');
+    $('cycSub').innerHTML = leg('#007AFF','solid','Blue — spending money minus bills still to pay') + leg('#8e8e93','dashed','Grey — the plan (bars burn down day by day)') + leg('#FF3B30','dotted','Red — the least to keep, net of what savings already hold'+(redSp[nd-1]<0?' (below zero = savings cover it)':''))
+      + '<div class="note" style="padding:8px 0 0">' + kv('Today vs plan', sg(d.spendDelta), d.spendDelta>=0?'pos':'neg') + kv('Plan ends '+endTxt+' with', SAR(planEnd)+(planEnd<0?' <span class="mini">only because '+SAR(-planEnd)+' extra sits in savings</span>':' <span class="mini">to move to savings</span>')) + redRows + '</div>';
   }
 }
 
@@ -454,7 +470,8 @@ function drawDaily(){
     {label:'Plan '+Math.round(perDay)+'/day',data:labels.map(()=>perDay),type:'line',borderColor:'#8e8e93',borderWidth:2,borderDash:[4,4],pointRadius:0,order:1}
   ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11}}}},scales:{x:{grid:{display:false},ticks:{font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:6}},y:{beginAtZero:true,grid:{color:dark()?'#2c2c2e':'#e5e5ea'},ticks:{font:{size:10},callback:v=>Math.round(v)}}}}});
   const spent=cum[el-1]||0, planned=perDay*el;
-  $('dailySub').textContent = 'Day-to-day items only (groceries, fuel, restaurants…). So far '+SAR(spent)+' in '+el+' days = '+SAR(spent/el)+'/day vs plan '+SAR(perDay)+'/day ('+SAR(planned)+' planned so far). Lighter bars = days between two balance updates, averaged.';
+  const kv2 = (k,v,cls)=>'<div class="kv"><span>'+k+'</span><span class="n '+(cls||'')+'">'+v+'</span></div>';
+  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + '</div><div class="kv" style="margin-top:6px">Lighter bars = days between two balance updates, averaged.</div>';
 }
 // ---- payments history (ticked items, newest first) ----
 function renderPayments(){

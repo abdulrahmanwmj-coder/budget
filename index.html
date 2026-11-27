@@ -241,7 +241,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '42';
+const APP_VERSION = '43';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -264,7 +264,7 @@ function load(){ if(!token()){ showGate(''); return Promise.resolve(); }
   let cached=null; try{ cached = JSON.parse(localStorage.getItem('budgetLast')||'null'); }catch(e){}
   if(cached && cached.cycle){ set(cached); $('btnRefresh').classList.add('spin'); }
   return call('getData').then(d=>{ set(d); $('btnRefresh').classList.remove('spin'); }).catch(e=>{ $('btnRefresh').classList.remove('spin'); if(!/passphrase/i.test(e.message)){ if(cached) toast('Offline · showing last data'); else $('loading').textContent='Could not load: '+e.message; } }); }
-function refresh(){ const b=$('btnRefresh'); if(b.classList.contains('spin')) return; b.classList.add('spin'); call('getData').then(d=>{set(d);toast('Updated');}).catch(e=>toast('Error: '+e.message)).finally(()=>b.classList.remove('spin')); }
+function refresh(){ const b=$('btnRefresh'); if(b.classList.contains('spin')) return; document.querySelectorAll('#accRows input').forEach(el=>{ delete el.dataset.dirty; }); if($('btnBal')) $('btnBal').textContent='Update balances'; b.classList.add('spin'); call('getData').then(d=>{set(d);toast('Updated');}).catch(e=>toast('Error: '+e.message)).finally(()=>b.classList.remove('spin')); }
 // pull to refresh (touch)
 let ptrY=null, ptrArmed=false;
 document.addEventListener('touchstart',e=>{ ptrY = (window.scrollY<=0) ? e.touches[0].clientY : null; ptrArmed=false; },{passive:true});
@@ -487,20 +487,22 @@ function renderPayments(){
 function busy(b){ document.querySelectorAll('.btn').forEach(x=>x.disabled=b); }
 // ---- accounts ----
 let accKey = '';
+function markDirty(el){ el.dataset.dirty='1'; $('btnBal').textContent='Update balances — unsaved changes'; }
 function escH(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 function renderAccounts(accs){
   const key = accs.map(a=>a.row+'|'+a.name+'|'+a.kind+'|'+(a.deduct?1:0)+'|'+(a.color||'')).join(';');
   if(key!==accKey){
     accKey=key;
-    $('accRows').innerHTML = accs.length ? accs.map(a=>'<div class="row"><div class="l" onclick="openAcc('+a.row+')" style="cursor:pointer"><div class="t">'+(a.color?'<span class="dot" style="background:'+a.color+'"></span>':'')+escH(a.name)+(a.deduct?' <span class="mini">●</span>':'')+'</div><div class="d">'+(a.kind==='save'?'savings':'spending')+' <span class="mini">›</span></div></div><div class="v"><input type="text" inputmode="decimal" data-row="'+a.row+'" onblur="fmtField(this)" onfocus="rawField(this)"></div></div>').join('') : '<div class="row"><div class="l"><div class="d">No accounts yet — add one below</div></div></div>';
+    $('accRows').innerHTML = accs.length ? accs.map(a=>'<div class="row"><div class="l" onclick="openAcc('+a.row+')" style="cursor:pointer"><div class="t">'+(a.color?'<span class="dot" style="background:'+a.color+'"></span>':'')+escH(a.name)+(a.deduct?' <span class="mini">●</span>':'')+'</div><div class="d">'+(a.kind==='save'?'savings':'spending')+' <span class="mini">›</span></div></div><div class="v"><input type="text" inputmode="decimal" data-row="'+a.row+'" oninput="markDirty(this)" onblur="fmtField(this)" onfocus="rawField(this)"></div></div>').join('') : '<div class="row"><div class="l"><div class="d">No accounts yet — add one below</div></div></div>';
   }
-  accs.forEach(a=>{ const el=document.querySelector('#accRows input[data-row="'+a.row+'"]'); if(el && document.activeElement!==el) el.value=money(a.balance); });
+  accs.forEach(a=>{ const el=document.querySelector('#accRows input[data-row="'+a.row+'"]'); if(el && document.activeElement!==el && !el.dataset.dirty) el.value=money(a.balance); });
 }
 function saveBalances(){
   const list=[]; let dSp=0, dSv=0;
   (D.accounts||[]).forEach(a=>{ const el=document.querySelector('#accRows input[data-row="'+a.row+'"]'); if(!el) return; const v=Math.round(num(el.value)*100)/100; const dv=v-a.balance; if(a.kind==='save') dSv+=dv; else dSp+=dv; a.balance=v; list.push({row:a.row,balance:v}); });
   const da=(D.accounts||[]).find(a=>a.row===D.deductRow); D.current = da?da.balance:D.current;
   D.spendable+=dSp; D.savings+=dSv; D.total+=dSp+dSv; D.spendDelta+=dSp; D.savingsDelta+=dSv; D.moved+=dSv; D.expectedSpendable-=dSv; D.closing+=dSp;
+  document.querySelectorAll('#accRows input').forEach(el=>{ delete el.dataset.dirty; }); $('btnBal').textContent='Update balances';
   render(); syncing(true); toast('Saving…'); const my=++reqSeq;
   call('updateAccounts', list).then(d=>{settle(my,d); toast('Balances saved');}).catch(e=>{syncing(false);toast('Not saved: '+e.message); load();}); }
 let accRow=null;

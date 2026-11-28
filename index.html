@@ -241,7 +241,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '44';
+const APP_VERSION = '45';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -297,7 +297,7 @@ function render(){
   $('tmPlanned').textContent=SAR(d.planned);
   const bigNow = d.thisMonth.filter(x=>x.big).map(x=>x.item+' ('+Math.round(x.due).toLocaleString()+')').join(', '); $('tmBig').textContent = bigNow ? 'incl. '+bigNow : 'regular only';
   $('tmSave').textContent = SAR(d.savingsPlan); $('tmSaveSub').textContent = d.savingsPlan>=0 ? 'opening − expenses · move it to savings on salary day' : 'opening − expenses · pull this back from savings';
-  $('tmSpent').textContent=SAR(d.spentPlan); $('tmRemaining').textContent=SAR(d.remaining); $('tmDaily').textContent=SAR(d.dailyLeft); $('tmDailySub').textContent='bar items only — '+SAR(d.remainingVar)+' left over '+d.cycle.left+' days';
+  $('tmSpent').textContent=SAR(d.spentPlan); $('tmRemaining').textContent=SAR(d.remaining); { const pc=pace(d); const el=$('tmDaily'); el.textContent=SAR(Math.max(0,pc.need)); el.className='v '+(pc.need>=pc.perDay?'pos':(pc.need>0?'':'neg')); $('tmDailySub').textContent = pc.remainingBudget>0 ? 'to finish the cycle on plan — '+SAR(pc.remainingBudget)+' left for day-to-day items over '+pc.left+' days (plan pace '+SAR(pc.perDay)+')' : 'the day-to-day budget is used up — '+SAR(-pc.remainingBudget)+' over; anything more comes out of savings'; }
   $('tmDays').textContent = d.cycle.elapsed+' of '+d.cycle.days+' days gone · '+d.cycle.left+' left';
   $('tmClose').textContent = SAR(d.closing);
   // upcoming: unpaid big items this cycle + next 2 cycles' big lines
@@ -450,6 +450,8 @@ function drawCycle(){
   }
 }
 
+// actual day-to-day spending so far = planned so far − how far under plan you are; what's left of the bars budget spread over the remaining days
+function pace(d){ const nd=d.cycle.days, el=d.cycle.elapsed, left=d.cycle.left; let varDue=0; (d.thisMonth||[]).forEach(it=>{ if(!it.fixed) varDue+=it.due; }); const perDay=varDue/nd; const spent=perDay*el-d.spendDelta; const remainingBudget=varDue-spent; return {varDue, perDay, spent, remainingBudget, need: left>0 ? remainingBudget/left : remainingBudget, left}; }
 // ---- daily spending (bar items) vs the plan's per-day allowance ----
 function drawDaily(){
   const d=D; if(!d.thisMonth) return;
@@ -471,7 +473,8 @@ function drawDaily(){
   ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11}}}},scales:{x:{grid:{display:false},ticks:{font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:6}},y:{beginAtZero:true,grid:{color:dark()?'#2c2c2e':'#e5e5ea'},ticks:{font:{size:10},callback:v=>Math.round(v)}}}}});
   const spent=cum[el-1]||0, planned=perDay*el;
   const kv2 = (k,v,cls)=>'<div class="kv"><span>'+k+'</span><span class="n '+(cls||'')+'">'+v+'</span></div>';
-  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + '</div><div class="kv" style="margin-top:6px">Lighter bars = days between two balance updates, averaged.</div>';
+  const pc=pace(d);
+  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + (pc.remainingBudget>0 ? kv2('To finish on plan, spend at most', SAR(pc.need)+' / day <span class="mini">for '+pc.left+' days</span>', pc.need>=perDay?'pos':'neg') : kv2('Day-to-day budget', 'used up — '+SAR(-pc.remainingBudget)+' over', 'neg')) + '</div><div class="kv" style="margin-top:6px">Lighter bars = days between two balance updates, averaged.</div>';
 }
 // ---- payments history (ticked items, newest first) ----
 function renderPayments(){

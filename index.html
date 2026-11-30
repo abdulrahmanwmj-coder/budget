@@ -118,6 +118,7 @@
     <div class="row"><div class="l"><div class="t">Savings this cycle</div><div class="d" id="tmSaveSub"></div></div><div class="v blue" id="tmSave"></div></div>
     <div class="row"><div class="l"><div class="t">Should be spent by now</div><div class="d" id="tmDays"></div></div><div class="v" id="tmSpent"></div></div>
     <div class="row"><div class="l"><div class="t">Still to spend</div></div><div class="v" id="tmRemaining"></div></div>
+    <div class="row"><div class="l"><div class="t">Left for day-to-day items</div><div class="d" id="tmBarsSub">the bar items in the Items tab</div></div><div class="v" id="tmBars"></div></div>
     <div class="row"><div class="l"><div class="t">Per day for the rest of the cycle</div><div class="d" id="tmDailySub">bar items only (groceries, fuel…) — the part you control</div></div><div class="v" id="tmDaily"></div></div>
     <div class="row"><div class="l"><div class="t">Closing balance</div><div class="d">what will be left on the last day — move it to savings then</div></div><div class="v" id="tmClose"></div></div>
   </div>
@@ -241,7 +242,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '45';
+const APP_VERSION = '46';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -297,7 +298,7 @@ function render(){
   $('tmPlanned').textContent=SAR(d.planned);
   const bigNow = d.thisMonth.filter(x=>x.big).map(x=>x.item+' ('+Math.round(x.due).toLocaleString()+')').join(', '); $('tmBig').textContent = bigNow ? 'incl. '+bigNow : 'regular only';
   $('tmSave').textContent = SAR(d.savingsPlan); $('tmSaveSub').textContent = d.savingsPlan>=0 ? 'opening − expenses · move it to savings on salary day' : 'opening − expenses · pull this back from savings';
-  $('tmSpent').textContent=SAR(d.spentPlan); $('tmRemaining').textContent=SAR(d.remaining); { const pc=pace(d); const el=$('tmDaily'); el.textContent=SAR(Math.max(0,pc.need)); el.className='v '+(pc.need>=pc.perDay?'pos':(pc.need>0?'':'neg')); $('tmDailySub').textContent = pc.remainingBudget>0 ? 'to finish the cycle on plan — '+SAR(pc.remainingBudget)+' left for day-to-day items over '+pc.left+' days (plan pace '+SAR(pc.perDay)+')' : 'the day-to-day budget is used up — '+SAR(-pc.remainingBudget)+' over; anything more comes out of savings'; }
+  $('tmSpent').textContent=SAR(d.spentPlan); $('tmRemaining').textContent=SAR(d.remaining); { const pc=pace(d); $('tmBars').textContent=SAR(Math.max(0,pc.remainingBudget)); $('tmBars').className='v '+(pc.remainingBudget>0?'':'neg'); $('tmBarsSub').textContent='the bar items in the Items tab — '+SAR(pc.spent)+' spent of '+SAR(pc.varDue)+' for the cycle'; const el=$('tmDaily'); el.textContent=SAR(Math.max(0,pc.need)); el.className='v '+(pc.need>=pc.perDay?'pos':(pc.need>0?'':'neg')); $('tmDailySub').textContent = pc.remainingBudget>0 ? 'to finish the cycle on plan — over the remaining '+pc.left+' days (plan pace '+SAR(pc.perDay)+')' : 'the day-to-day budget is used up — '+SAR(-pc.remainingBudget)+' over; anything more comes out of savings'; }
   $('tmDays').textContent = d.cycle.elapsed+' of '+d.cycle.days+' days gone · '+d.cycle.left+' left';
   $('tmClose').textContent = SAR(d.closing);
   // upcoming: unpaid big items this cycle + next 2 cycles' big lines

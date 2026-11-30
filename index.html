@@ -28,7 +28,6 @@
   .row .v{font-variant-numeric:tabular-nums;white-space:nowrap}
   .big{font-size:40px;font-weight:700;letter-spacing:-.8px;font-variant-numeric:tabular-nums;padding:16px 16px 4px}
   .hero{padding:4px 16px 16px;color:var(--sub);font-size:15px}
-  body{font-variant-numeric:tabular-nums}
   .pos{color:var(--green)}.neg{color:var(--red)}.warn{color:var(--orange)}.blue{color:var(--blue)}
   input,select{font:inherit;font-size:17px;color:var(--text);background:transparent;border:0;outline:0;text-align:right;width:100%;font-variant-numeric:tabular-nums}
   select{text-align:right;-webkit-appearance:none;appearance:none;background:transparent}
@@ -102,6 +101,12 @@
   <button class="btn" id="btnBal" onclick="saveBalances()">Update balances</button>
   <button class="btn sec2" onclick="openAcc(null)">Add account</button>
 
+  <div class="sec" style="display:flex;justify-content:space-between;align-items:center"><span>This cycle at a glance</span><span><button class="link" id="cycModeBtn" onclick="toggleCycleMode()" style="font-size:13px;margin-right:14px">Full picture</button><button class="link" id="cycBtn" onclick="toggleCycleChart()" style="font-size:13px">Hide</button></span></div>
+  <div class="card" id="cycCard"><div class="chart"><canvas id="cCycle"></canvas></div><div class="d" id="cycSub" style="font-size:13px;color:var(--sub);padding:0 16px 12px"></div></div>
+
+  <div class="sec">Daily spending vs plan</div>
+  <div class="card"><div class="chart"><canvas id="cDaily"></canvas></div><div id="dailySub" style="font-size:13px;color:var(--sub);padding:0 16px 12px"></div></div>
+
   <div class="sec">Plan check</div>
   <div class="card">
     <div class="row"><div class="l"><div class="t">Spending</div><div class="d" id="pcSpendSub"></div></div><div class="v" id="pcSpend"></div></div>
@@ -110,15 +115,6 @@
     <div class="row" id="pcNextRow" style="display:none"><div class="l"><div class="t">Next salary landed early?</div><div class="d">tap to start the next cycle from today</div></div><button class="link" onclick="salaryEarly()">Start next cycle</button></div>
   </div>
 
-  <div class="sec">Due this cycle — switch = paid</div>
-  <div class="card" id="itemsToday"></div>
-
-  <div class="sec" style="display:flex;justify-content:space-between;align-items:center"><span>This cycle at a glance</span><button class="link" id="cycBtn" onclick="toggleCycleChart()" style="font-size:13px">Hide</button></div>
-  <div class="card" id="cycCard"><div class="chart"><canvas id="cCycle"></canvas></div><div class="d" id="cycSub" style="font-size:13px;color:var(--sub);padding:0 16px 12px"></div></div>
-
-  <div class="sec">Daily spending vs plan</div>
-  <div class="card"><div class="chart"><canvas id="cDaily"></canvas></div><div id="dailySub" style="font-size:13px;color:var(--sub);padding:0 16px 12px"></div></div>
-
   <div class="sec" id="tmTitle">This cycle</div>
   <div class="card">
     <div class="row"><div class="l"><div class="t">Opening balance</div><div class="d" id="tmOpenSub"></div></div><div class="v" id="tmOpen"></div></div>
@@ -126,6 +122,8 @@
     <div class="row"><div class="l"><div class="t">Savings this cycle</div><div class="d" id="tmSaveSub"></div></div><div class="v blue" id="tmSave"></div></div>
     <div class="row"><div class="l"><div class="t">Should be spent by now</div><div class="d" id="tmDays"></div></div><div class="v" id="tmSpent"></div></div>
     <div class="row"><div class="l"><div class="t">Still to spend</div></div><div class="v" id="tmRemaining"></div></div>
+    <div class="row"><div class="l"><div class="t">Left for day-to-day items</div><div class="d" id="tmBarsSub">the bar items in the Items tab</div></div><div class="v" id="tmBars"></div></div>
+    <div class="row"><div class="l"><div class="t">Per day for the rest of the cycle</div><div class="d" id="tmDailySub">bar items only (groceries, fuel…) — the part you control</div></div><div class="v" id="tmDaily"></div></div>
     <div class="row"><div class="l"><div class="t">Closing balance</div><div class="d">what will be left on the last day — move it to savings then</div></div><div class="v" id="tmClose"></div></div>
   </div>
 
@@ -141,7 +139,7 @@
   <h1>Items</h1>
   <div class="sub" id="itemsSub"></div>
   <div class="sec">Due this cycle — switch = paid</div>
-  <div class="mini" style="margin:-4px 16px 8px">Switching an item on asks for the amount and which account it comes out of; switching it off returns the money. Tap an amount to change it for this cycle.</div>
+  <div class="mini" style="margin:-4px 16px 8px">Switching an item on takes its amount off your Current balance; switching it back off returns it. Monthly bills start as paid, big items start unpaid.</div>
   <div class="card" id="itemsMonth"></div>
   <div class="sec">All items</div>
   <div class="card" id="itemsAll"></div>
@@ -257,7 +255,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '49';
+const APP_VERSION = '50';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -314,7 +312,8 @@ function render(){
   $('tmPlanned').textContent=SAR(d.planned);
   const bigNow = d.thisMonth.filter(x=>x.big).map(x=>x.item+' ('+Math.round(x.due).toLocaleString()+')').join(', '); $('tmBig').textContent = bigNow ? 'incl. '+bigNow : 'regular only';
   $('tmSave').textContent = SAR(d.savingsPlan); $('tmSaveSub').textContent = d.savingsPlan>=0 ? 'opening − expenses · move it to savings on salary day' : 'opening − expenses · pull this back from savings';
-  $('tmSpent').textContent=SAR(d.spentPlan); $('tmRemaining').textContent=SAR(d.remaining);   $('tmDays').textContent = d.cycle.elapsed+' of '+d.cycle.days+' days gone · '+d.cycle.left+' left';
+  $('tmSpent').textContent=SAR(d.spentPlan); $('tmRemaining').textContent=SAR(d.remaining); { const pc=pace(d); $('tmBars').textContent=SAR(Math.max(0,pc.remainingBudget)); $('tmBars').className='v '+(pc.remainingBudget>0?'':'neg'); $('tmBarsSub').textContent='the bar items in the Items tab — '+SAR(pc.spent)+' spent of '+SAR(pc.varDue)+' for the cycle'; const el=$('tmDaily'); el.textContent=SAR(Math.max(0,pc.need)); el.className='v '+(pc.need>=pc.perDay?'pos':(pc.need>0?'':'neg')); $('tmDailySub').textContent = pc.remainingBudget>0 ? 'to finish the cycle on plan — over the remaining '+pc.left+' days (plan pace '+SAR(pc.perDay)+')' : 'the day-to-day budget is used up — '+SAR(-pc.remainingBudget)+' over; anything more comes out of savings'; }
+  $('tmDays').textContent = d.cycle.elapsed+' of '+d.cycle.days+' days gone · '+d.cycle.left+' left';
   $('tmClose').textContent = SAR(d.closing);
   // upcoming: unpaid big items this cycle + next 2 cycles' big lines
   let up='';
@@ -331,7 +330,7 @@ function render(){
     const bar = x.fixed ? '' : '<div class="bar"><i style="width:'+pct+'%"></i></div>';
     im += '<div class="row"><div class="l"><div class="t">'+x.item+(x.fixed?' <span class="v mini" style="color:var(--blue)" onclick="editPaidAmount(\''+esc(x.item)+'\')">'+SAR(x.due)+(x.amountSet?' ✎':'')+'</span>':'')+'</div><div class="d">'+sub+(x.fixed?' · tap the amount to change it':'')+'</div>'+bar+'</div>'+ctl+'</div>';
   });
-  $('itemsMonth').innerHTML = im || rowHtml('Nothing due this cycle','',''); if($('itemsToday')) $('itemsToday').innerHTML = $('itemsMonth').innerHTML;
+  $('itemsMonth').innerHTML = im || rowHtml('Nothing due this cycle','','');
   let ia='';
   d.items.forEach(it=> ia += '<div class="row" onclick="openEdit('+it.row+')"><div class="l"><div class="t">'+it.item+'</div><div class="d">'+it.freq+(it.add?' · '+fmtAdd(it.add):'')+(it.stop?' · stops '+fmtAdd(it.stop):'')+'</div></div><div class="v">'+SAR(it.amount)+' <span class="mini">›</span></div></div>');
   $('itemsAll').innerHTML = ia;
@@ -409,10 +408,11 @@ function drawLoan(){ const s=D.loanSeries; mk('cLoan',{type:'line',data:{labels:
 // ---- this-cycle chart: money to spend (plan vs actual) across the cycle ----
 let cycOn = true; try{ cycOn = localStorage.getItem('budgetCycChart')!=='0'; }catch(e){}
 function toggleCycleChart(){ cycOn=!cycOn; try{ localStorage.setItem('budgetCycChart', cycOn?'1':'0'); }catch(e){} drawCycle(); }
-let cycMode = 'full';
+let cycMode = 'spend'; try{ cycMode = localStorage.getItem('budgetCycMode')==='full'?'full':'spend'; }catch(e){}
 function toggleCycleMode(){ cycMode = cycMode==='full'?'spend':'full'; try{ localStorage.setItem('budgetCycMode', cycMode); }catch(e){} drawCycle(); }
 function drawCycle(){
   const d=D; $('cycCard').style.display = cycOn?'block':'none'; $('cycBtn').textContent = cycOn?'Hide':'Show';
+  $('cycModeBtn').style.display = cycOn?'inline':'none'; $('cycModeBtn').textContent = cycMode==='full' ? 'Spending only' : 'Full picture';
   if(!cycOn || !d.thisMonth) return;
   const nd=d.cycle.days, el=d.cycle.elapsed; const p=d.cycle.start.slice(0,10).split('-'); const s0=new Date(+p[0],+p[1]-1,+p[2]);
   const labels=[]; for(let k=0;k<nd;k++){ const x=new Date(s0); x.setDate(s0.getDate()+k); labels.push(x.toLocaleDateString('en-GB',{day:'numeric',month:'short'})); }
@@ -450,7 +450,8 @@ function drawCycle(){
       {label:'Today',data:labels.map((_,k)=>k===el-1?Math.max(...planTot, ...totalA.filter(v=>v!==null)):null),type:'bar',backgroundColor:'rgba(142,142,147,.18)',barPercentage:1,categoryPercentage:1,order:3}
     ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11},filter:i=>i.text!=='Today'}},tooltip:{filter:i=>i.dataset.label!=='Today'}},scales:{x:xs,y:Object.assign({beginAtZero:true},ys)}}});
     const gapR = (el-1>=0&&totalA[el-1]!==null) ? totalA[el-1]-redTot[el-1] : null;
-    $('cycSub').innerHTML = '<div class="note" style="padding:4px 0 0">' + kv('Today vs plan', sg(d.spendDelta), d.spendDelta>=0?'pos':'neg') + kv('Plan ends '+endTxt+' with', SAR(endPlan)+' <span class="mini">all in savings</span>') + kv('At your pace you end with', SAR(endYou)) + (gapR===null?'':kv((gapR>=0?'Above':'Below')+' the red line by'+(isFinite(minCum)?' <span class="mini">tightest: '+minLab+'</span>':''), SAR(Math.abs(gapR)), gapR>=0?'pos':'neg')) + '</div>';
+    $('cycSub').innerHTML = leg('#007AFF','solid','Blue — everything you have after the bills still to pay') + leg('#34C759','solid','Green — the part of it that is in savings') + leg('#8e8e93','dashed','Grey — the plan') + leg('#FF3B30','dotted','Red — the least to keep so no coming cycle hits zero')
+      + '<div class="note" style="padding:8px 0 0">' + kv('Today vs plan', sg(d.spendDelta), d.spendDelta>=0?'pos':'neg') + kv('Plan ends '+endTxt+' with', SAR(endPlan)+' <span class="mini">all in savings</span>') + kv('At your pace you end with', SAR(endYou)) + redRows + (gapR===null?'':kv(gapR>=0?'Above the red line by':'Below the red line by', SAR(Math.abs(gapR)), gapR>=0?'pos':'neg')) + '</div>';
   } else {
     const planEnd = plan[nd-1]; const yTop = Math.max(plan[0], ...actual.filter(v=>v!==null));
     mk('cCycle',{type:'line',data:{labels:labels,datasets:[
@@ -488,7 +489,7 @@ function drawDaily(){
   const spent=cum[el-1]||0, planned=perDay*el;
   const kv2 = (k,v,cls)=>'<div class="kv"><span>'+k+'</span><span class="n '+(cls||'')+'">'+v+'</span></div>';
   const pc=pace(d);
-  $('dailySub').innerHTML = '<div class="note" style="padding:4px 0 0">' + kv2('Spent so far ('+el+' days)', SAR(spent)+' <span class="mini">planned '+SAR(planned)+'</span>') + kv2('Your pace', SAR(spent/el)+' / day <span class="mini">plan '+SAR(perDay)+'</span>', spent/el<=perDay?'pos':'neg') + (pc.remainingBudget>0 ? kv2('To finish on plan', SAR(pc.need)+' / day <span class="mini">for '+pc.left+' days</span>', pc.need>=perDay?'pos':'neg') : kv2('Day-to-day budget', 'used up — '+SAR(-pc.remainingBudget)+' over', 'neg')) + kv2('Lighter bars', 'days between balance updates, averaged') + '</div>';
+  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + (pc.remainingBudget>0 ? kv2('To finish on plan, spend at most', SAR(pc.need)+' / day <span class="mini">for '+pc.left+' days</span>', pc.need>=perDay?'pos':'neg') : kv2('Day-to-day budget', 'used up — '+SAR(-pc.remainingBudget)+' over', 'neg')) + '</div><div class="kv" style="margin-top:6px">Lighter bars = days between two balance updates, averaged.</div>';
 }
 // ---- payments history (ticked items, newest first) ----
 function renderPayments(){

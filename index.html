@@ -255,7 +255,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '47';
+const APP_VERSION = '48';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -295,7 +295,7 @@ function render(){
   { const e=d.cycle.end.slice(0,10).split('-'); const ns=new Date(+e[0],+e[1]-1,+e[2]+1); const nsTxt=ns.toLocaleDateString('en-GB',{day:'numeric',month:'short'}); const dl=d.cycle.left; $('cycleLine').textContent = (dl<=0 ? 'Last day of the cycle' : dl+(dl===1?' day':' days')+' left in the cycle') + ' · next salary ' + nsTxt; }
   drawTotal();
   $('tHero').textContent = 'spending ' + SAR(d.spendable) + ' · savings ' + SAR(d.savings);
-  { const pc = d.thisMonth ? pace(d) : null; const h2=$('tHero2'); if(pc){ h2.innerHTML = pc.remainingBudget>0 ? 'day-to-day left <b style="color:var(--text);font-weight:600">'+SAR(pc.remainingBudget)+'</b> · <b style="color:'+(pc.need>=pc.perDay?'var(--green)':'var(--red)')+';font-weight:600">'+SAR(pc.need)+' / day</b> for '+pc.left+' days' : '<b style="color:var(--red)">day-to-day budget used up — '+SAR(-pc.remainingBudget)+' over</b>'; } else h2.textContent=''; }
+  { const pc = d.thisMonth ? pace(d) : null; const h2=$('tHero2'); if(pc){ const n=v=>Math.round(v).toLocaleString('en-US'); h2.innerHTML = 'day-to-day: '+n(pc.varDue)+' − '+n(pc.spent)+' = <b style="color:var(--text);font-weight:600">'+n(pc.remainingBudget)+'</b>' + (pc.remainingBudget>0 ? ' (<b style="color:'+(pc.need>=pc.perDay?'var(--green)':'var(--red)')+';font-weight:600">SAR '+n(pc.need)+' / day</b>) for '+pc.left+' days' : ' — <b style="color:var(--red)">budget used up, '+n(-pc.remainingBudget)+' over</b>'); } else h2.textContent=''; }
   renderAccounts(d.accounts||[]);
   drawCycle(); drawDaily(); renderPayments();
   // plan check — spending accounts vs plan, savings account vs plan

@@ -87,7 +87,7 @@ function cycleLabelOf(c) { return fmt(c.cs, 'd MMM') + ' – ' + fmt(c.ce, 'd MM
 function paidMap(mk) {
   const rows = sh(PAID).getDataRange().getValues().slice(1);
   const o = {};
-  rows.forEach(r => { if (String(r[0]) === mk) o[String(r[1])] = { state: String(r[2]), when: isDate(r[3]) ? r[3] : null, deducted: num(r[4]), amount: num(r[5]) }; });
+  rows.forEach(r => { if (String(r[0]) === mk) o[String(r[1])] = { state: String(r[2]), when: isDate(r[3]) ? r[3] : null, deducted: num(r[4]), amount: num(r[5]), acct: num(r[6]) }; });
   return o;
 }
 // Payment history: every item marked paid, newest first (App Paid sheet). Amount = what the tick deducted, else what was due that cycle.
@@ -398,7 +398,7 @@ function getData() {
     if (isFixed) { rem = paid ? 0 : due; done = paid ? due : 0; }
     else { rem = due * left / nd; done = due - rem; }
     planned += due; remaining += rem; spentPlan += done; if (!isFixed) remainingVar += rem;
-    thisMonth.push({ row: it.row, item: it.item, freq: it.freq, due: due, remaining: rem, done: done, paid: paid, paidAt: (o && o.when) ? o.when.toISOString() : null, amountSet: !!(ovr && ovr.amount > 0), fixed: isFixed, spread: spread, big: BIG.indexOf(it.freq) >= 0, defPaid: defPaid, perDay: isFixed ? 0 : due / nd, perWeek: !isFixed && !!settings.perWeek[it.item] });
+    thisMonth.push({ row: it.row, item: it.item, freq: it.freq, due: due, remaining: rem, done: done, paid: paid, paidAt: (o && o.when) ? o.when.toISOString() : null, amountSet: !!(ovr && ovr.amount > 0), deducted: o ? o.deducted : 0, acct: o ? o.acct : 0, fixed: isFixed, spread: spread, big: BIG.indexOf(it.freq) >= 0, defPaid: defPaid, perDay: isFixed ? 0 : due / nd, perWeek: !isFixed && !!settings.perWeek[it.item] });
   });
   thisMonth.sort((a, b) => (a.fixed === b.fixed) ? b.due - a.due : (a.fixed ? -1 : 1)); // switches first, then bars; largest first
 
@@ -494,17 +494,18 @@ function updateBalances(current, savings, card, cash) {
 
 // Marking an item paid takes its amount off the deduct account (the spending account marked ● in the app) (you can always correct the balance by hand);
 // un-marking it puts back whatever that tick had taken off. Bills that are assumed paid by default never move the balance.
-function setPaid(item, paid, amount) {
+function setPaid(item, paid, amount, acct) {
+  // acct: account row to deduct from (number), 'none' = mark paid without touching any balance, undefined = the ● account
   ensureAppSheets();
   const t = sh(PAID);
   const mk = cycleFor(dateOnly(new Date()), getSettings()).key;
   if (t.getRange('E1').getValue() === '') t.getRange('E1').setValue('Deducted');
   if (t.getRange('F1').getValue() === '') t.getRange('F1').setValue('Amount');
+  if (t.getRange('G1').getValue() === '') t.getRange('G1').setValue('Account row');
   amount = num(amount);                       // optional: what was actually paid this cycle (e.g. giving Nour more this month)
-  // (cycle + item resolved below without a full getData)
   const rows = t.getDataRange().getValues();
-  let prevState = null, prevDeducted = 0, prevAmount = 0;
-  for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === mk && String(rows[i][1]) === item) { if (prevState === null) { prevState = String(rows[i][2]); prevDeducted = num(rows[i][4]); prevAmount = num(rows[i][5]); } t.deleteRow(i + 1); }
+  let prevState = null, prevDeducted = 0, prevAmount = 0, prevAcct = 0;
+  for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === mk && String(rows[i][1]) === item) { if (prevState === null) { prevState = String(rows[i][2]); prevDeducted = num(rows[i][4]); prevAmount = num(rows[i][5]); prevAcct = num(rows[i][6]); } t.deleteRow(i + 1); }
   const settings = getSettings();
   const cyc = cycleFor(dateOnly(new Date()), settings);
   const itm = readItems().find(x => x.item === item);
@@ -512,14 +513,19 @@ function setPaid(item, paid, amount) {
   const due = amount > 0 ? amount : (prevAmount > 0 ? prevAmount : planDue);
   const defPaid = itm && !!settings.autopaid[item] && !settings.spread[item];
   const wasPaid = prevState === null ? !!defPaid : prevState === 'paid';
-  let deducted = 0;
+  let deducted = 0, acctRow = '';
   const accs = readAccounts(); const da = deductAccount(accs); const at = sh(ACCOUNTS);
-  if (paid && !wasPaid && due > 0 && da) { at.getRange(da.row, 2).setValue(r2(da.balance - due)); deducted = r2(due); }
-  else if (paid && wasPaid && prevDeducted > 0 && da && amount > 0 && r2(amount) !== r2(prevDeducted)) { at.getRange(da.row, 2).setValue(r2(da.balance + prevDeducted - amount)); deducted = r2(amount); }   // amount corrected after ticking
-  else if (!paid && prevDeducted > 0 && da) { at.getRange(da.row, 2).setValue(r2(da.balance + prevDeducted)); deducted = 0; }
-  else if (paid) deducted = prevDeducted;
+  const byRow = r => accs.find(a => a.row === Number(r)) || null;
+  const target = acct === 'none' ? null : (byRow(acct) || da);           // where a new deduction goes
+  const back = byRow(prevAcct) || da;                                       // where an earlier deduction came from
+  if (paid && !wasPaid) {
+    if (target && due > 0) { at.getRange(target.row, 2).setValue(r2(target.balance - due)); deducted = r2(due); acctRow = target.row; }
+  } else if (paid && wasPaid) {
+    if (prevDeducted > 0 && back && amount > 0 && r2(amount) !== r2(prevDeducted)) { at.getRange(back.row, 2).setValue(r2(back.balance + prevDeducted - amount)); deducted = r2(amount); acctRow = back.row; }   // amount corrected after ticking
+    else { deducted = prevDeducted; acctRow = prevDeducted > 0 ? (prevAcct || (da ? da.row : '')) : ''; }
+  } else if (!paid && prevDeducted > 0 && back) { at.getRange(back.row, 2).setValue(r2(back.balance + prevDeducted)); deducted = 0; }
   const keepAmount = paid ? (amount > 0 ? r2(amount) : (prevAmount > 0 ? prevAmount : '')) : '';   // un-ticking goes back to the planned amount
-  t.appendRow([mk, item, paid ? 'paid' : 'unpaid', new Date(), deducted, keepAmount]);
+  t.appendRow([mk, item, paid ? 'paid' : 'unpaid', new Date(), deducted, keepAmount, acctRow]);
   t.getRange('A:A').setNumberFormat('@');
   SpreadsheetApp.flush();
   return getData();

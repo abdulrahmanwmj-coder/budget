@@ -63,6 +63,10 @@
   .kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--sub);margin-top:3px}.kv .n{color:var(--text)}.kv.h{color:var(--text);margin-top:8px}
   .note{padding:4px 16px 12px}.note .kv{padding:5px 0;border-bottom:1px solid var(--line)}.note .kv:last-child{border-bottom:0}.note .kv .n{text-align:right;white-space:nowrap}
   .leg{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--sub);margin-top:3px}.leg i{display:inline-block;width:18px;height:0;border-top:2px solid;flex:none}
+  .sheetov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:none;align-items:flex-end;justify-content:center}.sheetov.on{display:flex}
+  .sheet{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:10px 16px calc(14px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
+  .sheet h2{font-size:17px;margin:6px 0 2px}.sheet .sub2{color:var(--sub);font-size:13px;margin-bottom:10px}
+  .sheet .card{margin:0 0 10px}.sheet .row.pick{cursor:pointer}.sheet .row.pick .ck{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none}.sheet .row.pick.on .ck{border-color:var(--blue);background:var(--blue);box-shadow:inset 0 0 0 4px var(--card)}
   .link{color:var(--blue);background:none;border:0;font:inherit;font-size:15px;padding:0}
   .refresh{position:fixed;top:calc(14px + env(safe-area-inset-top));right:16px;width:36px;height:36px;border-radius:18px;border:0;background:var(--card);color:var(--blue);font-size:20px;line-height:36px;text-align:center;padding:0;z-index:5;box-shadow:0 1px 3px rgba(0,0,0,.15)}
   .refresh.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -91,7 +95,7 @@
 
   <div class="card">
     <div class="big" id="tTotal" onclick="toggleTotal()" style="cursor:pointer"></div>
-    <div class="hero" id="tHero"></div>
+    <div class="hero" id="tHero"></div><div class="hero" id="tHero2" style="margin-top:2px"></div>
     <div id="accRows"></div>
   </div>
   <button class="btn" id="btnBal" onclick="saveBalances()">Update balances</button>
@@ -239,10 +243,19 @@
   <button class="tab" data-p="loan" onclick="go('loan')"><span class="ic">⌂</span>Home</button>
 </div>
 <div class="toast" id="toast"></div>
+<div class="sheetov" id="paySheet" onclick="if(event.target===this)closePaySheet()"><div class="sheet">
+  <h2 id="psTitle">Mark as paid</h2><div class="sub2" id="psSub"></div>
+  <div class="card"><div class="row"><div class="l"><div class="t">Amount paid</div><div class="d">change it if you paid a different amount this cycle</div></div><div class="v"><input type="text" inputmode="decimal" id="psAmount" onblur="fmtField(this)" onfocus="rawField(this)" style="width:120px"></div></div></div>
+  <div class="sec" style="margin:4px 0 6px">Take it out of</div>
+  <div class="card" id="psAccounts"></div>
+  <button class="btn" onclick="confirmPay()">Mark paid &amp; deduct</button>
+  <button class="btn sec2" onclick="confirmPay(true)">Mark paid, don't deduct</button>
+  <button class="btn sec2" onclick="closePaySheet()">Cancel</button>
+</div></div>
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -282,6 +295,7 @@ function render(){
   { const e=d.cycle.end.slice(0,10).split('-'); const ns=new Date(+e[0],+e[1]-1,+e[2]+1); const nsTxt=ns.toLocaleDateString('en-GB',{day:'numeric',month:'short'}); const dl=d.cycle.left; $('cycleLine').textContent = (dl<=0 ? 'Last day of the cycle' : dl+(dl===1?' day':' days')+' left in the cycle') + ' · next salary ' + nsTxt; }
   drawTotal();
   $('tHero').textContent = 'spending ' + SAR(d.spendable) + ' · savings ' + SAR(d.savings);
+  { const pc = d.thisMonth ? pace(d) : null; const h2=$('tHero2'); if(pc){ h2.innerHTML = pc.remainingBudget>0 ? 'day-to-day left <b style="color:var(--text);font-weight:600">'+SAR(pc.remainingBudget)+'</b> · <b style="color:'+(pc.need>=pc.perDay?'var(--green)':'var(--red)')+';font-weight:600">'+SAR(pc.need)+' / day</b> for '+pc.left+' days' : '<b style="color:var(--red)">day-to-day budget used up — '+SAR(-pc.remainingBudget)+' over</b>'; } else h2.textContent=''; }
   renderAccounts(d.accounts||[]);
   drawCycle(); drawDaily(); renderPayments();
   // plan check — spending accounts vs plan, savings account vs plan
@@ -529,6 +543,7 @@ function syncing(on){ pending += on?1:-1; $('btnRefresh').classList.toggle('spin
 function settle(my, d){ syncing(false); if(my<lastSeen) outOfOrder=true; lastSeen=Math.max(lastSeen,my); if(my===reqSeq){ if(outOfOrder){ outOfOrder=false; call('getData').then(set).catch(()=>{}); } else set(d); } }
 function togglePaid(item,paid){
   const it=D.thisMonth.find(x=>x.item===item); if(!it) return;
+  if(paid){ openPaySheet(item); return; }
   const was=it.paid; const due=it.due;
   it.paid=paid; it.remaining=paid?0:due; it.done=paid?due:0;
   D.remaining += paid?-due:due; D.spentPlan += paid?due:-due;
@@ -539,12 +554,27 @@ function togglePaid(item,paid){
   call('setPaid',item,paid).then(d=>settle(my,d)).catch(e=>{ syncing(false); toast('Not saved: '+e.message); load(); });
 }
 // Change what a bill actually costs this cycle (e.g. giving Nour more this month). Ticks it with that amount; the plan for this cycle uses it too.
-function editPaidAmount(item){
-  const it=D.thisMonth.find(x=>x.item===item); if(!it) return;
-  const v=prompt('Amount paid for '+item+' this cycle (SAR)', String(Math.round(it.due*100)/100)); if(v===null) return;
-  const amt=num(v); if(!(amt>0)) return toast('Enter an amount above zero');
-  syncing(true); toast('Saving…'); const my=++reqSeq;
-  call('setPaid',item,true,amt).then(d=>{settle(my,d); toast(item+' set to '+SAR(amt)+' and ticked');}).catch(e=>{ syncing(false); toast('Not saved: '+e.message); load(); });
+function editPaidAmount(item){ openPaySheet(item); }
+// ---- pay sheet: confirm amount and which account the money comes out of ----
+let psItem=null, psAcct=null;
+function openPaySheet(item){
+  const it=D.thisMonth.find(x=>x.item===item); if(!it) return; psItem=item;
+  const spend=(D.accounts||[]).filter(a=>a.kind==='spend');
+  psAcct = it.paid && it.acct ? it.acct : D.deductRow;
+  $('psTitle').textContent = (it.paid?'Change ':'Mark as paid — ')+item;
+  $('psSub').textContent = it.paid ? 'already ticked'+(it.deducted>0?' · '+SAR(it.deducted)+' was taken out':' · nothing was deducted') : 'planned '+SAR(it.due);
+  $('psAmount').value = money(it.due);
+  $('psAccounts').innerHTML = spend.map(a=>'<div class="row pick'+(a.row===psAcct?' on':'')+'" onclick="pickAcct('+a.row+')"><div class="l"><div class="t">'+(a.color?'<span class="dot" style="background:'+a.color+'"></span>':'')+escH(a.name)+(a.deduct?' <span class="mini">●</span>':'')+'</div><div class="d">'+SAR(a.balance)+' now</div></div><div class="ck"></div></div>').join('');
+  $('paySheet').classList.add('on'); document.body.style.overflow='hidden';
+}
+function pickAcct(row){ psAcct=row; document.querySelectorAll('#psAccounts .row.pick').forEach(el=>el.classList.toggle('on', el.getAttribute('onclick')==='pickAcct('+row+')')); }
+function closePaySheet(){ $('paySheet').classList.remove('on'); document.body.style.overflow=''; psItem=null; }
+function confirmPay(noDeduct){
+  const item=psItem; const it=D.thisMonth.find(x=>x.item===item); if(!it) return closePaySheet();
+  const amt=num($('psAmount').value); if(!(amt>0)) return toast('Enter an amount above zero');
+  const acct = noDeduct ? 'none' : psAcct; const accName = noDeduct ? null : ((D.accounts||[]).find(a=>a.row===acct)||{}).name;
+  closePaySheet(); syncing(true); toast('Saving…'); const my=++reqSeq;
+  call('setPaid',item,true,amt,acct).then(d=>{settle(my,d); toast(item+' · '+SAR(amt)+(noDeduct?' · nothing deducted':' taken out of '+accName));}).catch(e=>{ syncing(false); toast('Not saved: '+e.message); load(); });
 }
 function openEdit(row){ editRow=row; const it = row? D.items.find(x=>x.row===row):null; $('editTitle').textContent = it?'Edit item':'Add item'; $('eDelete').style.display = it?'block':'none';
   $('eName').value=it?it.item:''; $('eAmount').value=it?it.amount:''; $('eFreq').value=it?it.freq:'Monthly';

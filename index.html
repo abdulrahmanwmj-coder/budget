@@ -255,7 +255,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '50';
+const APP_VERSION = '51';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -325,7 +325,7 @@ function render(){
   let im='';
   d.thisMonth.forEach(x=>{
     const pct = x.due? Math.round(100*(x.due-x.remaining)/x.due):0;
-    const sub = x.fixed ? (x.paid?'paid':'not paid yet') : (x.perWeek ? SAR(x.perDay*7)+' / week' : SAR(x.perDay)+' / day')+' · '+SAR(x.remaining)+' left';
+    const sub = x.synthetic ? 'half of what you saved on bills this cycle, spread over the cycle · '+SAR(x.remaining)+' left' : x.fixed ? (x.paid?'paid':'not paid yet') : (x.perWeek ? SAR(x.perDay*7)+' / week' : SAR(x.perDay)+' / day')+' · '+SAR(x.remaining)+' left';
     const ctl = x.fixed ? '<div class="sw '+(x.paid?'on':'')+'" onclick="togglePaid(\''+esc(x.item)+'\','+(!x.paid)+')"></div>' : '<div class="v">'+SAR(x.due)+'</div>';
     const bar = x.fixed ? '' : '<div class="bar"><i style="width:'+pct+'%"></i></div>';
     im += '<div class="row"><div class="l"><div class="t">'+x.item+(x.fixed?' <span class="v mini" style="color:var(--blue)" onclick="editPaidAmount(\''+esc(x.item)+'\')">'+SAR(x.due)+(x.amountSet?' ✎':'')+'</span>':'')+'</div><div class="d">'+sub+(x.fixed?' · tap the amount to change it':'')+'</div>'+bar+'</div>'+ctl+'</div>';

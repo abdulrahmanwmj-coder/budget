@@ -382,15 +382,15 @@ function getData() {
   savingsStart = hasOpening ? num(savingsStart) : savings;
 
   // --- items due in this cycle
-  let planned = 0, remaining = 0, spentPlan = 0, remainingVar = 0;
+  let planned = 0, remaining = 0, spentPlan = 0, remainingVar = 0, billBonus = 0;   // billBonus: half of what you save on bills comes back as day-to-day money
   const thisMonth = [];
   items.forEach(it => {
     const ovr = over[it.item];
     let due = dueInWindow(it, cs, ce);
     if (due <= 0) return;
-    if (ovr && ovr.amount > 0) due = ovr.amount;          // amount actually paid this cycle (set when ticking)
     const spread = it.freq === 'Monthly' && !!settings.spread[it.item];
     const isFixed = FIXED.indexOf(it.freq) >= 0 && !spread;
+    if (ovr && ovr.amount > 0) { if (isFixed && ovr.amount < due) billBonus += (due - ovr.amount) / 2; due = ovr.amount; }   // paid less than planned: half the saving is yours to spend, half goes to savings
     const o = over[it.item];
     const defPaid = !!settings.autopaid[it.item];   // auto-deducted by the bank: starts the cycle as paid, never moves a balance
     const paid = isFixed && (o ? o.state === 'paid' : defPaid);
@@ -400,6 +400,11 @@ function getData() {
     planned += due; remaining += rem; spentPlan += done; if (!isFixed) remainingVar += rem;
     thisMonth.push({ row: it.row, item: it.item, freq: it.freq, due: due, remaining: rem, done: done, paid: paid, paidAt: (o && o.when) ? o.when.toISOString() : null, amountSet: !!(ovr && ovr.amount > 0), deducted: o ? o.deducted : 0, acct: o ? o.acct : 0, fixed: isFixed, spread: spread, big: BIG.indexOf(it.freq) >= 0, defPaid: defPaid, perDay: isFixed ? 0 : due / nd, perWeek: !isFixed && !!settings.perWeek[it.item] });
   });
+  if (billBonus > 0) {   // shown as its own bar so the per-day allowance and the charts pick it up
+    const bRem = billBonus * left / nd;
+    planned += billBonus; remaining += bRem; spentPlan += billBonus - bRem; remainingVar += bRem;
+    thisMonth.push({ row: 0, item: 'Bill savings — your half', freq: 'Monthly', due: r2(billBonus), remaining: bRem, done: billBonus - bRem, paid: false, paidAt: null, amountSet: false, deducted: 0, acct: 0, fixed: false, spread: true, big: false, defPaid: false, perDay: billBonus / nd, perWeek: false, synthetic: true });
+  }
   thisMonth.sort((a, b) => (a.fixed === b.fixed) ? b.due - a.due : (a.fixed ? -1 : 1)); // switches first, then bars; largest first
 
   // --- the plan for this cycle
@@ -421,6 +426,7 @@ function getData() {
     const wc = cycleByMonth(r[0], settings);
     let tot = 0; const lines = [];
     items.forEach(it => { let d = dueInWindow(it, wc.cs, wc.ce); if (d > 0 && wc.key === mk && over[it.item] && over[it.item].amount > 0) d = over[it.item].amount; if (d > 0) { tot += d; lines.push([it.item, Math.round(d * 100) / 100, BIG.indexOf(it.freq) >= 0 ? 1 : 0]); } });
+    if (wc.key === mk && billBonus > 0) { tot += billBonus; lines.push(['Bill savings — your half', Math.round(billBonus * 100) / 100, 0]); }
     lines.sort((a, b) => b[1] - a[1]);
     cycles.push({ key: wc.key, label: fmt(wc.month, 'MMM yyyy'), window: cycleLabelOf(wc), total: tot, lines: lines });
     rowsOut.push([tot, bigItemsText(items, wc.cs, wc.ce)]);

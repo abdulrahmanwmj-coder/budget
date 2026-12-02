@@ -248,14 +248,15 @@
   <div class="card"><div class="row"><div class="l"><div class="t">Amount paid</div><div class="d">change it if you paid a different amount this cycle</div></div><div class="v"><input type="text" inputmode="decimal" id="psAmount" onblur="fmtField(this)" onfocus="rawField(this)" style="width:120px"></div></div></div>
   <div class="sec" style="margin:4px 0 6px">Take it out of</div>
   <div class="card" id="psAccounts"></div>
-  <button class="btn" onclick="confirmPay()">Mark paid &amp; deduct</button>
+  <button class="btn" id="psMain" onclick="confirmPay()">Mark paid &amp; deduct</button>
+  <button class="btn sec2" id="psAdd" onclick="addPayment()" style="display:none">Add another payment…</button>
   <button class="btn sec2" onclick="confirmPay(true)">Mark paid, don't deduct</button>
   <button class="btn sec2" onclick="closePaySheet()">Cancel</button>
 </div></div>
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '51';
+const APP_VERSION = '52';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -564,11 +565,13 @@ function openPaySheet(item){
   $('psTitle').textContent = (it.paid?'Change ':'Mark as paid — ')+item;
   $('psSub').textContent = it.paid ? 'already ticked'+(it.deducted>0?' · '+SAR(it.deducted)+' was taken out':' · nothing was deducted') : 'planned '+SAR(it.due);
   $('psAmount').value = money(it.due);
+  $('psMain').textContent = it.paid ? 'Save new total' : 'Mark paid & deduct'; $('psAdd').style.display = it.paid ? 'block' : 'none';
   $('psAccounts').innerHTML = spend.map(a=>'<div class="row pick'+(a.row===psAcct?' on':'')+'" onclick="pickAcct('+a.row+')"><div class="l"><div class="t">'+(a.color?'<span class="dot" style="background:'+a.color+'"></span>':'')+escH(a.name)+(a.deduct?' <span class="mini">●</span>':'')+'</div><div class="d">'+SAR(a.balance)+' now</div></div><div class="ck"></div></div>').join('');
   $('paySheet').classList.add('on'); document.body.style.overflow='hidden';
 }
 function pickAcct(row){ psAcct=row; document.querySelectorAll('#psAccounts .row.pick').forEach(el=>el.classList.toggle('on', el.getAttribute('onclick')==='pickAcct('+row+')')); }
 function closePaySheet(){ $('paySheet').classList.remove('on'); document.body.style.overflow=''; psItem=null; }
+function addPayment(){ const it=D.thisMonth.find(x=>x.item===psItem); if(!it) return; const v=prompt('Extra amount paid now for '+psItem+' (SAR)','' ); if(v===null) return; const extra=num(v); if(!(extra>0)) return toast('Enter an amount above zero'); $('psAmount').value=money(it.due+extra); toast('New total '+SAR(it.due+extra)+' — tap Save new total'); }
 function confirmPay(noDeduct){
   const item=psItem; const it=D.thisMonth.find(x=>x.item===item); if(!it) return closePaySheet();
   const amt=num($('psAmount').value); if(!(amt>0)) return toast('Enter an amount above zero');

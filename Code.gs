@@ -420,10 +420,18 @@ function getData() {
   // --- every cycle in the sheet (M column): expenses, big items, item lines. Written to O:P only when the plan changed.
   const p = sh(PLAN);
   const months = p.getRange(2, 13, 90, 1).getValues();
+  const existingOP = p.getRange(2, 15, 90, 2).getValues();   // past cycles are frozen: keep what was recorded when they were live
   const rowsOut = [], cycles = [];
-  months.forEach(r => {
+  months.forEach((r, mi) => {
     if (!isDate(r[0])) { rowsOut.push(['', '']); return; }
     const wc = cycleByMonth(r[0], settings);
+    if (wc.key < mk && num(existingOP[mi][0]) > 0) {
+      const txt = String(existingOP[mi][1] || '');
+      const pl = []; txt.split(/,\s*(?=[^()]*\()/).forEach(t => { const m = t.match(/^(.*)\s\(([\d,\.]+)\)\s*$/); if (m) pl.push([m[1].trim(), num(m[2]), 1]); });
+      cycles.push({ key: wc.key, label: fmt(wc.month, 'MMM yyyy'), window: cycleLabelOf(wc), total: num(existingOP[mi][0]), lines: pl, past: true });
+      rowsOut.push([existingOP[mi][0], existingOP[mi][1]]);
+      return;
+    }
     let tot = 0; const lines = [];
     items.forEach(it => { let d = dueInWindow(it, wc.cs, wc.ce); if (d > 0 && wc.key === mk && over[it.item] && over[it.item].amount > 0) d = over[it.item].amount; if (d > 0) { tot += d; lines.push([it.item, Math.round(d * 100) / 100, BIG.indexOf(it.freq) >= 0 ? 1 : 0]); } });
     if (wc.key === mk && billBonus > 0) { tot += billBonus; lines.push(['Bill savings — your half', Math.round(billBonus * 100) / 100, 0]); }

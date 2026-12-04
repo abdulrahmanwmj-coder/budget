@@ -256,7 +256,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '52';
+const APP_VERSION = '53';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -338,7 +338,8 @@ function render(){
   // future list
   let fl='';
   const rows = d.forecast.filter(x=>x.key>=d.cycle.key);
-  rows.forEach(fc=>{
+  const pastRows = d.forecast.filter(x=>x.key<d.cycle.key && x.expenses>0);
+  const fcRow = fc=>{ let fl='';
     const sv = fc.savings; const big = fc.big;
     const yearBreak = /Jan \d\d$/.test(fc.label) ? ' style="border-top:2px solid var(--sub)"' : '';
     const prev = fc.cumulative - fc.savings; const bigs = (fc.lines||[]).filter(l=>l[2]);
@@ -350,8 +351,9 @@ function render(){
       + '</div><div class="v"><div class="blue">'+SAR(fc.cumulative)+'</div><div class="mini" style="text-align:right">cumulative</div></div></summary>'
       + '<div class="kv h" style="padding:6px 16px 0"><span>All items this cycle</span><span></span></div>'
       + (fc.lines||[]).map(l=>'<div class="row" style="padding:8px 16px 8px 32px;min-height:0"><div class="l"><div class="d" style="color:var(--text)">'+escH(l[0])+(l[2]?' <span class="pill">big</span>':'')+'</div></div><div class="v mini">'+SAR(l[1])+'</div></div>').join('') + '</details>';
-  });
-  $('futureList').innerHTML = fl;
+    return fl; };
+  rows.forEach(fc=>{ fl += fcRow(fc); });
+  $('futureList').innerHTML = (pastRows.length ? '<details class="past"><summary class="row"><div class="l"><div class="t">Past cycles</div><div class="d">'+pastRows.length+' cycle'+(pastRows.length>1?'s':'')+' · as recorded when they were live · tap to show</div></div><div class="v mini">›</div></summary>'+pastRows.map(fcRow).join('')+'</details>' : '') + fl;
   const last = rows[rows.length-1]; $('fcTitle').textContent = 'Upcoming expenses, cycle by cycle · to '+(last?last.label:'');
   // savings
   $('svPlan').textContent=SAR(d.savingsPlan); $('svPlanSub').textContent='opening '+SAR(d.opening)+' − expenses '+SAR(d.planned);

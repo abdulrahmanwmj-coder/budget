@@ -124,7 +124,7 @@
     <div class="row"><div class="l"><div class="t">Still to spend</div></div><div class="v" id="tmRemaining"></div></div>
     <div class="row"><div class="l"><div class="t">Left for day-to-day items</div><div class="d" id="tmBarsSub">the bar items in the Items tab</div></div><div class="v" id="tmBars"></div></div>
     <div class="row"><div class="l"><div class="t">Per day for the rest of the cycle</div><div class="d" id="tmDailySub">bar items only (groceries, fuel…) — the part you control</div></div><div class="v" id="tmDaily"></div></div>
-    <div class="row"><div class="l"><div class="t">Closing balance</div><div class="d">what will be left on the last day — move it to savings then</div></div><div class="v" id="tmClose"></div></div>
+    <div class="row"><div class="l"><div class="t">Closing balance</div><div class="d" id="tmCloseSub">what will be left on the last day — move it to savings then</div></div><div class="v" id="tmClose"></div></div>
   </div>
 
   <div class="sec">Payments history</div>
@@ -256,7 +256,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '53';
+const APP_VERSION = '54';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -304,7 +304,7 @@ function render(){
   const ps=$('pcSpend'); ps.textContent = sg(d.spendDelta); ps.className='v '+(d.spendDelta>=0?'pos':'neg');
   $('pcSpendSub').textContent = 'spending accounts '+SAR(d.spendable)+' · plan says '+SAR(d.expectedSpendable)+(d.hasOpening?'':' (opening not frozen yet — switch on the salary when it lands)');
   const pv=$('pcSave'); pv.textContent = sg(d.savingsDelta); pv.className='v '+(d.savingsDelta>=-1?'pos':'neg');
-  $('pcSaveSub').textContent = d.savingsDelta < -1 ? 'move '+SAR(-d.savingsDelta)+' to savings · savings accounts '+SAR(d.savings)+' vs plan '+SAR(d.cumTarget) : 'savings accounts '+SAR(d.savings)+' · plan '+SAR(d.cumTarget);
+  $('pcSaveSub').textContent = d.savingsDelta < -1 ? moveText(d)+' · savings accounts '+SAR(d.savings)+' vs plan '+SAR(d.cumTarget) : 'savings accounts '+SAR(d.savings)+' · plan '+SAR(d.cumTarget);
   $('pcSal').classList.toggle('on', !!d.salaryReceived); $('pcSalSub').textContent = (({'auto':'detected from your balance','manual-yes':'set by you','manual-no':'set by you: not yet','none':'not seen yet · switch on when it lands'})[d.salaryMode] || '') + (d.cycle.early ? ' · cycle started early on '+fmtAdd(d.cycle.start) : '');
   $('pcNextRow').style.display = (d.hasOpening && d.cycle.left <= 10) ? 'flex' : 'none';
   // this cycle
@@ -315,7 +315,7 @@ function render(){
   $('tmSave').textContent = SAR(d.savingsPlan); $('tmSaveSub').textContent = d.savingsPlan>=0 ? 'opening − expenses · move it to savings on salary day' : 'opening − expenses · pull this back from savings';
   $('tmSpent').textContent=SAR(d.spentPlan); $('tmRemaining').textContent=SAR(d.remaining); { const pc=pace(d); $('tmBars').textContent=SAR(Math.max(0,pc.remainingBudget)); $('tmBars').className='v '+(pc.remainingBudget>0?'':'neg'); $('tmBarsSub').textContent='the bar items in the Items tab — '+SAR(pc.spent)+' spent of '+SAR(pc.varDue)+' for the cycle'; const el=$('tmDaily'); el.textContent=SAR(Math.max(0,pc.need)); el.className='v '+(pc.need>=pc.perDay?'pos':(pc.need>0?'':'neg')); $('tmDailySub').textContent = pc.remainingBudget>0 ? 'to finish the cycle on plan — over the remaining '+pc.left+' days (plan pace '+SAR(pc.perDay)+')' : 'the day-to-day budget is used up — '+SAR(-pc.remainingBudget)+' over; anything more comes out of savings'; }
   $('tmDays').textContent = d.cycle.elapsed+' of '+d.cycle.days+' days gone · '+d.cycle.left+' left';
-  $('tmClose').textContent = SAR(d.closing);
+  $('tmClose').textContent = SAR(d.closing); { const m=movable(d); const el=document.getElementById('tmCloseSub'); if(el) el.textContent = m.can>0 ? 'what will be left on the last day · you could already move '+SAR(m.can)+' today and stay on plan' : 'what will be left on the last day — move it to savings then · nothing to spare today ('+SAR(m.owed)+' bills unpaid + '+SAR(m.keep)+' day-to-day left)'; }
   // upcoming: unpaid big items this cycle + next 2 cycles' big lines
   let up='';
   d.thisMonth.filter(x=>x.big && !x.paid).forEach(x=> up+=rowHtml(x.item,'this cycle · '+x.freq+' · not paid yet', SAR(x.due)));
@@ -358,7 +358,7 @@ function render(){
   // savings
   $('svPlan').textContent=SAR(d.savingsPlan); $('svPlanSub').textContent='opening '+SAR(d.opening)+' − expenses '+SAR(d.planned);
   $('svTarget').textContent=SAR(d.cumTarget); $('svNow').textContent=SAR(d.savings);
-  const sd=$('svDelta'); sd.textContent=sg(d.savingsDelta); sd.className='v '+(d.savingsDelta>=-1?'pos':'neg'); $('svDeltaSub').textContent = d.savingsDelta < -1 ? 'move '+SAR(-d.savingsDelta)+' to savings' : 'on plan';
+  const sd=$('svDelta'); sd.textContent=sg(d.savingsDelta); sd.className='v '+(d.savingsDelta>=-1?'pos':'neg'); $('svDeltaSub').textContent = d.savingsDelta < -1 ? moveText(d) : 'on plan';
   $('sSalaryDay').value=d.salaryDay; $('sSalary').textContent=SAR(d.salary);
   // loan
   const L = {}; d.loan.forEach(r=>L[r.label]=r.value);
@@ -469,6 +469,10 @@ function drawCycle(){
 }
 
 // actual day-to-day spending so far = planned so far − how far under plan you are; what's left of the bars budget spread over the remaining days
+// What the spending accounts can really spare right now: balance − bills still unpaid this cycle − day-to-day money for the remaining days.
+function movable(d){ const pc=pace(d); let owed=0; (d.thisMonth||[]).forEach(it=>{ if(it.fixed && !it.paid) owed+=it.due; }); const keep=Math.max(0,pc.remainingBudget); const can=d.spendable-owed-keep; return {can, owed, keep}; }
+// 'move X to savings' wording that checks the money is actually there
+function moveText(d){ const need=-d.savingsDelta; const m=movable(d); if(m.can>=need) return 'move '+SAR(need)+' to savings now'; if(m.can>0) return 'move '+SAR(m.can)+' now, '+SAR(need-m.can)+' more on salary day'; return 'move '+SAR(need)+' to savings — nothing to spare now (spending '+SAR(d.spendable)+', still needed this cycle '+SAR(m.owed+m.keep)+')'; }
 function pace(d){ const nd=d.cycle.days, el=d.cycle.elapsed, left=d.cycle.left; let varDue=0; (d.thisMonth||[]).forEach(it=>{ if(!it.fixed) varDue+=it.due; }); const perDay=varDue/nd; const spent=perDay*el-d.spendDelta; const remainingBudget=varDue-spent; return {varDue, perDay, spent, remainingBudget, need: left>0 ? remainingBudget/left : remainingBudget, left}; }
 // ---- daily spending (bar items) vs the plan's per-day allowance ----
 function drawDaily(){

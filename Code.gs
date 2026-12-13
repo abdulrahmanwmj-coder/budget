@@ -34,7 +34,7 @@ function doPost(e) {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const want = PropertiesService.getScriptProperties().getProperty('APP_TOKEN');
     if (!want || String(body.token || '') !== want) throw new Error('Wrong passphrase');
-    const API = { getData, updateBalances, updateAccounts, addAccount, editAccount, deleteAccount, moveAccount, setPaid, addExpense, editExpense, deleteExpense, updateLoan, setSetting, setSpread, monthlyClose, salaryLanded };
+    const API = { getData, extendPlan, updateBalances, updateAccounts, addAccount, editAccount, deleteAccount, moveAccount, setPaid, addExpense, editExpense, deleteExpense, updateLoan, setSetting, setSpread, monthlyClose, salaryLanded };
     const fn = API[body.fn];
     if (!fn) throw new Error('Unknown function: ' + body.fn);
     const lock = LockService.getScriptLock();
@@ -419,8 +419,8 @@ function getData() {
 
   // --- every cycle in the sheet (M column): expenses, big items, item lines. Written to O:P only when the plan changed.
   const p = sh(PLAN);
-  const months = p.getRange(2, 13, 90, 1).getValues();
-  const existingOP = p.getRange(2, 15, 90, 2).getValues();   // past cycles are frozen: keep what was recorded when they were live
+  const months = p.getRange(2, 13, 120, 1).getValues();
+  const existingOP = p.getRange(2, 15, 120, 2).getValues();   // past cycles are frozen: keep what was recorded when they were live
   const rowsOut = [], cycles = [];
   months.forEach((r, mi) => {
     if (!isDate(r[0])) { rowsOut.push(['', '']); return; }
@@ -655,6 +655,35 @@ function setSalaryDay27() {
 // Rebuilds the forecast block of Total Plan for the salary-cycle model:
 //  M salary month (1st of month; the cycle runs salaryDay -> salaryDay-1 of next month)
 //  N Opening balance  O Expenses  P Big items  Q Savings this cycle  R Cumulative savings  | S spacer | T:U dashboard
+// Add salary-month rows (with their formulas) to Total Plan up to and including endYm ('yyyy-MM').
+function extendPlan(endYm) {
+  const p = sh(PLAN);
+  const m = String(endYm || '').match(/^(\d{4})-(\d{2})$/); if (!m) throw new Error('endYm must be yyyy-MM');
+  const endD = new Date(+m[1], +m[2] - 1, 1);
+  const col = p.getRange(2, 13, 120, 1).getValues();
+  let last = -1; for (let i = 0; i < col.length; i++) if (isDate(col[i][0])) last = i;
+  if (last < 0) throw new Error('no salary months in column M');
+  let d = new Date(col[last][0].getFullYear(), col[last][0].getMonth() + 1, 1);
+  const Ms = [], Ns = [], Qs = [], Rs = []; let r = last + 3;   // next sheet row
+  while (d <= endD) {
+    Ms.push([d]);
+    Ns.push(["=IF(M" + r + "=\"\",\"\",IFERROR(VLOOKUP(\"opening:M\"&TEXT(M" + r + ",\"yyyy-MM\"),'App Settings'!$A:$B,2,FALSE),'This Month'!$A$39))"]);
+    Qs.push(["=IF(M" + r + "=\"\",\"\",N" + r + "-O" + r + ")"]);
+    Rs.push(["=IF(M" + r + "=\"\",\"\",IFERROR(VLOOKUP(\"savingsStart:M\"&TEXT(M" + r + ",\"yyyy-MM\"),'App Settings'!$A:$B,2,FALSE),N(R" + (r - 1) + "))+Q" + r + ")"]);
+    d = new Date(d.getFullYear(), d.getMonth() + 1, 1); r++;
+  }
+  if (!Ms.length) return getData();
+  const start = last + 3, n = Ms.length;
+  p.getRange(start, 13, n, 1).setValues(Ms).setNumberFormat('MMM yyyy');
+  p.getRange(start, 14, n, 1).setFormulas(Ns);
+  p.getRange(start, 17, n, 1).setFormulas(Qs);
+  p.getRange(start, 18, n, 1).setFormulas(Rs);
+  const sar = '[$SAR] #,##0.00;[Red]-[$SAR] #,##0.00';
+  p.getRange(start, 14, n, 2).setNumberFormat(sar); p.getRange(start, 17, n, 2).setNumberFormat(sar);
+  CacheService.getScriptCache().remove('planSig');   // so Expenses / Big items get written for the new rows
+  SpreadsheetApp.flush();
+  return getData();
+}
 function setupCycleLayout() {
   const p = sh(PLAN);
   const sd = getSettings().salaryDay;

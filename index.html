@@ -256,7 +256,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '54';
+const APP_VERSION = '55';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -472,7 +472,7 @@ function drawCycle(){
 // What the spending accounts can really spare right now: balance − bills still unpaid this cycle − day-to-day money for the remaining days.
 function movable(d){ const pc=pace(d); let owed=0; (d.thisMonth||[]).forEach(it=>{ if(it.fixed && !it.paid) owed+=it.due; }); const keep=Math.max(0,pc.remainingBudget); const can=d.spendable-owed-keep; return {can, owed, keep}; }
 // 'move X to savings' wording that checks the money is actually there
-function moveText(d){ const need=-d.savingsDelta; const m=movable(d); if(m.can>=need) return 'move '+SAR(need)+' to savings now'; if(m.can>0) return 'move '+SAR(m.can)+' now, '+SAR(need-m.can)+' more on salary day'; return 'move '+SAR(need)+' to savings — nothing to spare now (spending '+SAR(d.spendable)+', still needed this cycle '+SAR(m.owed+m.keep)+')'; }
+function moveText(d){ const need=-d.savingsDelta; const m=movable(d); if(m.can>=need-1) return 'move '+SAR(need)+' to savings now'; if(m.can>=1) return 'move '+SAR(m.can)+' now, '+SAR(need-m.can)+' more on salary day'; return 'move '+SAR(need)+' to savings — nothing to spare now (spending '+SAR(d.spendable)+', still needed this cycle '+SAR(m.owed+m.keep)+')'; }
 function pace(d){ const nd=d.cycle.days, el=d.cycle.elapsed, left=d.cycle.left; let varDue=0; (d.thisMonth||[]).forEach(it=>{ if(!it.fixed) varDue+=it.due; }); const perDay=varDue/nd; const spent=perDay*el-d.spendDelta; const remainingBudget=varDue-spent; return {varDue, perDay, spent, remainingBudget, need: left>0 ? remainingBudget/left : remainingBudget, left}; }
 // ---- daily spending (bar items) vs the plan's per-day allowance ----
 function drawDaily(){

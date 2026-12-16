@@ -256,7 +256,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '56';
+const APP_VERSION = '57';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -500,7 +500,7 @@ function drawDaily(){
   const spent=cum[el-1]||0, planned=perDay*el;
   const kv2 = (k,v,cls)=>'<div class="kv"><span>'+k+'</span><span class="n '+(cls||'')+'">'+v+'</span></div>';
   const pc=pace(d);
-  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + (pc.remainingBudget>0 ? kv2('To finish on plan, spend at most', SAR(pc.need)+' / day <span class="mini">for '+pc.left+' days</span>', pc.need>=perDay?'pos':'neg') : kv2('Day-to-day budget', 'used up — '+SAR(-pc.remainingBudget)+' over', 'neg')) +  + kv2('At your pace the cycle ends at', SAR(paceNow*nd)+' <span class="mini">budget '+SAR(varDue)+'</span>', paceNow*nd<=varDue?'pos':'neg') + '</div><div class="kv" style="margin-top:6px">Measured from your balance updates — the line moves when you update balances.</div>';
+  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + (pc.remainingBudget>0 ? kv2('To finish on plan, spend at most', SAR(pc.need)+' / day <span class="mini">for '+pc.left+' days</span>', pc.need>=perDay?'pos':'neg') : kv2('Day-to-day budget', 'used up — '+SAR(-pc.remainingBudget)+' over', 'neg')) + kv2('At your pace the cycle ends at', SAR(paceNow*nd)+' <span class="mini">budget '+SAR(varDue)+'</span>', paceNow*nd<=varDue?'pos':'neg') + '</div><div class="kv" style="margin-top:6px">Measured from your balance updates — the line moves when you update balances.</div>';
 }
 // ---- payments history (ticked items, newest first) ----
 function renderPayments(){

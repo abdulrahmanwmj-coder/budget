@@ -256,7 +256,7 @@
 <div class="zoomov" id="zoomov"><div class="zh"><span id="zTitle">Pinch to zoom · drag to pan</span><span><button class="link" onclick="zoomReset()" style="margin-right:18px">Reset</button><button class="link" onclick="closeZoom()">Done</button></span></div><div class="zc"><canvas id="cZoom"></canvas></div></div>
 
 <script>
-const APP_VERSION = '55';
+const APP_VERSION = '56';
 // reload the page itself when a newer version has been published (home-screen apps cache the old one)
 (function(){ try{ fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=t.match(/APP_VERSION = '(\d+)'/); if(m && m[1]!==APP_VERSION) location.reload(); }).catch(()=>{}); }catch(e){} })();
 let D = null, charts = {}, chartCfg = {}, zoomChart = null, editRow = null, confirmEarly = false;
@@ -486,17 +486,21 @@ function drawDaily(){
   const cum=[]; let prevK=-1, prevV=0;
   for(let k=0;k<el;k++){ if(known[k]!==undefined){ const v=known[k]; const span=k-prevK; for(let j=prevK+1;j<=k;j++) cum[j]=prevV+(v-prevV)*(j-prevK)/span; prevK=k; prevV=v; } }
   for(let k=prevK+1;k<el;k++) cum[k]=prevV;
-  const daily=cum.map((v,k)=>Math.max(0, v-(k?cum[k-1]:0)));
-  while(daily.length<nd) daily.push(null);
-  const est = {}; let last=-1; Object.keys(known).map(Number).sort((a,b)=>a-b).forEach(k=>{ for(let j=last+1;j<k;j++) est[j]=1; last=k; });
-  mk('cDaily',{type:'bar',data:{labels:labels,datasets:[
-    {label:'Spent per day',data:daily,backgroundColor:daily.map((v,k)=>v===null?'transparent':(est[k]?'rgba(0,122,255,.35)':(v>perDay?'#FF3B30':'#007AFF'))),borderRadius:3,order:2},
-    {label:'Plan '+Math.round(perDay)+'/day',data:labels.map(()=>perDay),type:'line',borderColor:'#8e8e93',borderWidth:2,borderDash:[4,4],pointRadius:0,order:1}
-  ]},options:{plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11}}}},scales:{x:{grid:{display:false},ticks:{font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:6}},y:{beginAtZero:true,grid:{color:dark()?'#2c2c2e':'#e5e5ea'},ticks:{font:{size:10},callback:v=>Math.round(v)}}}}});
+  // cumulative view: what you have spent so far vs where the plan says you should be, plus where your pace lands you
+  const planLine=labels.map((_,k)=>perDay*(k+1));
+  const youLine=labels.map((_,k)=> k<el ? cum[k] : null);
+  const paceNow = el>0 ? (cum[el-1]||0)/el : 0;
+  const paceLine=labels.map((_,k)=> k<el-1 ? null : (k===el-1 ? cum[k] : paceNow*(k+1)));
+  const over = (cum[el-1]||0) > perDay*el;
+  mk('cDaily',{type:'line',data:{labels:labels,datasets:[
+    {label:'Spent so far',data:youLine,borderColor:over?'#FF3B30':'#007AFF',backgroundColor:over?'rgba(255,59,48,.12)':'rgba(0,122,255,.12)',fill:true,borderWidth:2.5,pointRadius:0,tension:0,order:1},
+    {label:'Plan ('+Math.round(perDay)+'/day)',data:planLine,borderColor:'#8e8e93',borderWidth:2,borderDash:[4,4],pointRadius:0,order:2},
+    {label:'At your pace',data:paceLine,borderColor:over?'#FF3B30':'#007AFF',borderWidth:1.5,borderDash:[2,3],pointRadius:0,order:3}
+  ]},options:{interaction:{mode:'index',intersect:false},plugins:{legend:{display:true,labels:{boxWidth:10,font:{size:11},usePointStyle:false}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+(c.raw===null?'—':SAR(c.raw))}}},scales:{x:{grid:{display:false},ticks:{font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:6}},y:{beginAtZero:true,grid:{color:dark()?'#2c2c2e':'#e5e5ea'},ticks:{font:{size:10},callback:v=>Math.round(v)}}}}});
   const spent=cum[el-1]||0, planned=perDay*el;
   const kv2 = (k,v,cls)=>'<div class="kv"><span>'+k+'</span><span class="n '+(cls||'')+'">'+v+'</span></div>';
   const pc=pace(d);
-  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + (pc.remainingBudget>0 ? kv2('To finish on plan, spend at most', SAR(pc.need)+' / day <span class="mini">for '+pc.left+' days</span>', pc.need>=perDay?'pos':'neg') : kv2('Day-to-day budget', 'used up — '+SAR(-pc.remainingBudget)+' over', 'neg')) + '</div><div class="kv" style="margin-top:6px">Lighter bars = days between two balance updates, averaged.</div>';
+  $('dailySub').innerHTML = '<div class="kv" style="margin-bottom:4px">Day-to-day items only (groceries, fuel, restaurants…)</div><div class="note" style="padding:0">' + kv2('Spent so far ('+el+' days)', SAR(spent)) + kv2('Planned so far', SAR(planned)) + kv2('Your pace', SAR(spent/el)+' / day', spent/el<=perDay?'pos':'neg') + kv2('Plan', SAR(perDay)+' / day') + (pc.remainingBudget>0 ? kv2('To finish on plan, spend at most', SAR(pc.need)+' / day <span class="mini">for '+pc.left+' days</span>', pc.need>=perDay?'pos':'neg') : kv2('Day-to-day budget', 'used up — '+SAR(-pc.remainingBudget)+' over', 'neg')) +  + kv2('At your pace the cycle ends at', SAR(paceNow*nd)+' <span class="mini">budget '+SAR(varDue)+'</span>', paceNow*nd<=varDue?'pos':'neg') + '</div><div class="kv" style="margin-top:6px">Measured from your balance updates — the line moves when you update balances.</div>';
 }
 // ---- payments history (ticked items, newest first) ----
 function renderPayments(){
